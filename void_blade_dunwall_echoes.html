@@ -1,0 +1,2839 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
+  <title>VOID BLADE: Dunwall Echoes</title>
+  <script src="https://cdn.tailwindcss.com"></script>
+  <script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Cinzel:wght@600;700;800&family=Inter:wght@400;500;600;700&family=JetBrains+Mono:wght@500;700&display=swap" rel="stylesheet">
+  <style>
+    * {
+      box-sizing: border-box;
+      user-select: none;
+      -webkit-user-select: none;
+    }
+    html, body {
+      margin: 0;
+      padding: 0;
+      width: 100%;
+      height: 100%;
+      overflow: hidden;
+      background: #070b12;
+      font-family: 'Inter', sans-serif;
+      color: #e2e8f0;
+    }
+    .font-serif-title { font-family: 'Cinzel', serif; }
+    .font-mono-tech { font-family: 'JetBrains Mono', monospace; }
+
+    #game-canvas {
+      display: block;
+      width: 100vw;
+      height: 100vh;
+      outline: none;
+      cursor: crosshair;
+    }
+    #game-canvas.cursor-hidden {
+      cursor: none;
+    }
+
+    /* Screen flash feedback overlay */
+    #screen-flash {
+      position: fixed;
+      inset: 0;
+      pointer-events: none;
+      z-index: 15;
+      opacity: 0;
+      transition: opacity 0.14s ease-out;
+    }
+
+    /* Dunwall gothic glass panel */
+    .dunwall-panel {
+      background: linear-gradient(180deg, rgba(13, 19, 30, 0.88) 0%, rgba(8, 12, 20, 0.94) 100%);
+      border: 1px solid rgba(217, 178, 110, 0.28);
+      box-shadow: 0 12px 32px rgba(0, 0, 0, 0.65), inset 0 1px 0 rgba(255, 240, 200, 0.08);
+      backdrop-filter: blur(8px);
+    }
+
+    /* 3D-tracked Lock-On Reticle */
+    #lockon-reticle {
+      position: fixed;
+      width: 46px;
+      height: 46px;
+      margin-left: -23px;
+      margin-top: -23px;
+      pointer-events: none;
+      z-index: 18;
+      display: none;
+      transition: transform 0.05s linear;
+    }
+    @keyframes spin-slow {
+      from { transform: rotate(0deg); }
+      to { transform: rotate(360deg); }
+    }
+    .reticle-ring {
+      width: 100%;
+      height: 100%;
+      border: 2px solid #38bdf8;
+      border-radius: 6px;
+      box-shadow: 0 0 14px rgba(56, 189, 248, 0.8), inset 0 0 8px rgba(56, 189, 248, 0.4);
+      animation: spin-slow 4s linear infinite;
+    }
+
+    /* Center crosshair */
+    #crosshair {
+      position: fixed;
+      top: 50%;
+      left: 50%;
+      transform: translate(-50%, -50%);
+      pointer-events: none;
+      z-index: 16;
+    }
+
+    /* Stylish game buttons */
+    .btn-dunwall {
+      background: linear-gradient(180deg, #c28e42 0%, #8f6124 100%);
+      border: 1px solid #f5d08a;
+      color: #0b0f17;
+      box-shadow: 0 4px 18px rgba(194, 142, 66, 0.35), inset 0 1px 0 rgba(255, 255, 255, 0.45);
+      transition: all 0.16s ease;
+    }
+    .btn-dunwall:hover {
+      filter: brightness(1.12);
+      transform: translateY(-1px);
+      box-shadow: 0 6px 24px rgba(245, 208, 138, 0.48);
+    }
+    .btn-dunwall:active {
+      transform: translateY(1px);
+    }
+    .btn-ghost {
+      background: rgba(15, 23, 38, 0.78);
+      border: 1px solid rgba(148, 163, 184, 0.3);
+      color: #cbd5e1;
+      transition: all 0.15s ease;
+    }
+    .btn-ghost:hover {
+      border-color: rgba(217, 178, 110, 0.65);
+      color: #fef3c7;
+      background: rgba(30, 41, 59, 0.88);
+    }
+    .sel-active {
+      background: rgba(14, 116, 144, 0.35) !important;
+      border-color: #38bdf8 !important;
+      color: #e0f2fe !important;
+      box-shadow: 0 0 14px rgba(56, 189, 248, 0.25);
+    }
+    .sel-active-gold {
+      background: rgba(180, 120, 40, 0.32) !important;
+      border-color: #f5c26b !important;
+      color: #fef3c7 !important;
+      box-shadow: 0 0 14px rgba(245, 194, 107, 0.25);
+    }
+
+    /* Subtle scrollbar for menu on smaller viewports */
+    ::-webkit-scrollbar { width: 6px; }
+    ::-webkit-scrollbar-track { background: rgba(15, 23, 42, 0.5); }
+    ::-webkit-scrollbar-thumb { background: rgba(217, 178, 110, 0.35); border-radius: 999px; }
+  </style>
+</head>
+<body>
+
+  <!-- 3D GAME CANVAS -->
+  <canvas id="game-canvas" tabindex="0"></canvas>
+
+  <!-- SCREEN FLASH OVERLAY (Damage, Parry, Blink, Bend Time) -->
+  <div id="screen-flash"></div>
+
+  <!-- FOCUS WARNING PILL (Shows if iframe loses keyboard focus) -->
+  <div id="focus-banner" class="hidden fixed top-4 left-1/2 -translate-x-1/2 z-40 pointer-events-none px-4 py-1.5 rounded-full bg-amber-500/95 text-slate-950 font-mono-tech font-bold text-xs tracking-wider shadow-lg">
+    CLICK INSIDE THE ARENA TO CONTROL CHARACTER
+  </div>
+
+  <!-- 3D LOCK-ON RETICLE -->
+  <div id="lockon-reticle">
+    <div class="reticle-ring flex items-center justify-center">
+      <div class="w-1.5 h-1.5 rounded-full bg-sky-300 shadow-[0_0_8px_#38bdf8]"></div>
+    </div>
+  </div>
+
+  <!-- CENTER CROSSHAIR -->
+  <div id="crosshair" class="flex items-center justify-center">
+    <div class="w-1.5 h-1.5 rounded-full bg-amber-100/90 shadow-[0_0_6px_rgba(255,255,255,0.9)]"></div>
+  </div>
+
+  <!-- TOP HUD: ENEMY HEALTH, POSTURE & ADAPTIVE AI TELEMETRY -->
+  <div class="fixed top-3 left-3 right-3 z-20 pointer-events-none flex flex-col sm:flex-row items-start justify-between gap-2.5">
+
+    <!-- ENEMY BOSS BAR (Top Left / Center) -->
+    <div class="dunwall-panel rounded-xl px-4 py-2.5 w-full sm:w-[340px]">
+      <div class="flex items-center justify-between mb-1">
+        <span id="hud-enemy-name" class="font-serif-title font-bold text-xs sm:text-sm tracking-widest text-amber-200 uppercase">THE WHALER</span>
+        <span id="hud-enemy-hp-text" class="font-mono-tech text-xs text-rose-200 font-bold">240 / 240</span>
+      </div>
+      <div class="h-2.5 w-full bg-slate-950/90 rounded-full overflow-hidden border border-rose-500/40 p-0.5">
+        <div id="hud-enemy-hp-bar" class="h-full bg-gradient-to-r from-rose-600 via-red-500 to-amber-400 rounded-full transition-all duration-150" style="width: 100%"></div>
+      </div>
+      <!-- Posture / Stagger Bar -->
+      <div class="flex items-center gap-2 mt-1.5">
+        <span class="text-[10px] font-mono-tech text-amber-300/90 tracking-wider">STAGGER</span>
+        <div class="h-1.5 flex-1 bg-slate-950/90 rounded-full overflow-hidden border border-amber-500/30">
+          <div id="hud-enemy-posture-bar" class="h-full bg-amber-400 transition-all duration-150" style="width: 0%"></div>
+        </div>
+      </div>
+    </div>
+
+    <!-- CENTER FLOATING COMBAT CALLOUT -->
+    <div id="hud-callout" class="hidden sm:flex flex-col items-center text-center px-4 py-1.5 rounded-xl bg-slate-950/75 border border-amber-400/30 backdrop-blur-md transition-opacity duration-200 opacity-0">
+      <div id="callout-title" class="font-serif-title font-bold text-sm tracking-wider text-amber-200"></div>
+      <div id="callout-sub" class="font-mono-tech text-[11px] text-slate-300"></div>
+    </div>
+
+    <!-- ADAPTIVE AI NEURAL TELEMETRY (Top Right) -->
+    <div class="dunwall-panel rounded-xl px-3.5 py-2.5 w-full sm:w-[290px]">
+      <div class="flex items-center justify-between mb-1">
+        <span class="text-[10px] font-mono-tech uppercase tracking-widest text-sky-300 flex items-center gap-1.5">
+          <span class="w-2 h-2 rounded-full bg-sky-400 animate-pulse"></span>
+          AI PATTERN SYNC
+        </span>
+        <span id="hud-ai-sync-text" class="font-mono-tech font-bold text-xs text-sky-300">0%</span>
+      </div>
+      <div class="h-2 w-full bg-slate-950 rounded-full overflow-hidden border border-slate-700/80 mb-1.5">
+        <div id="hud-ai-sync-bar" class="h-full bg-gradient-to-r from-sky-400 via-amber-400 to-rose-500 transition-all duration-300" style="width: 0%"></div>
+      </div>
+      <div class="flex items-center justify-between text-[11px] font-mono-tech">
+        <span class="text-slate-400">EXPECTING:</span>
+        <span id="hud-ai-pred" class="font-bold text-amber-300">SCANNING...</span>
+      </div>
+      <div id="hud-ai-read" class="text-[10px] font-mono-tech text-slate-400 truncate mt-0.5">
+        Observing blade &amp; pistol habits...
+      </div>
+    </div>
+  </div>
+
+  <!-- BOTTOM HUD: PLAYER VITALS, POWERS, PISTOL AMMO & STATUS -->
+  <div class="fixed bottom-3 left-3 right-3 z-20 pointer-events-none flex flex-col sm:flex-row items-stretch sm:items-end justify-between gap-2.5">
+
+    <!-- PLAYER HEALTH, VOID MANA & ULTIMATE CHARGE -->
+    <div class="dunwall-panel rounded-xl px-4 py-3 w-full sm:w-[300px] space-y-2">
+      <!-- Health -->
+      <div>
+        <div class="flex justify-between text-[11px] font-mono-tech mb-0.5">
+          <span class="text-rose-300 font-bold tracking-wider">HEALTH</span>
+          <span id="hud-player-hp-text" class="text-slate-200 font-bold">120 / 120</span>
+        </div>
+        <div class="h-2.5 w-full bg-slate-950 rounded-full overflow-hidden border border-rose-500/35 p-0.5">
+          <div id="hud-player-hp-bar" class="h-full bg-gradient-to-r from-rose-600 to-rose-400 rounded-full transition-all duration-150" style="width: 100%"></div>
+        </div>
+      </div>
+
+      <!-- Void Mana -->
+      <div>
+        <div class="flex justify-between text-[11px] font-mono-tech mb-0.5">
+          <span class="text-sky-300 font-bold tracking-wider">VOID MANA</span>
+          <span id="hud-mana-text" class="text-slate-200 font-bold">100 / 100</span>
+        </div>
+        <div class="h-2 w-full bg-slate-950 rounded-full overflow-hidden border border-sky-500/35 p-0.5">
+          <div id="hud-mana-bar" class="h-full bg-gradient-to-r from-blue-600 to-cyan-300 rounded-full transition-all duration-150" style="width: 100%"></div>
+        </div>
+      </div>
+
+      <!-- Ultimate Charge -->
+      <div>
+        <div class="flex justify-between text-[11px] font-mono-tech mb-0.5">
+          <span class="text-violet-300 font-bold tracking-wider">VOID SURGE [Q]</span>
+          <span id="hud-ult-text" class="text-violet-200 font-bold">0%</span>
+        </div>
+        <div class="h-2 w-full bg-slate-950 rounded-full overflow-hidden border border-violet-500/40 p-0.5">
+          <div id="hud-ult-bar" class="h-full bg-gradient-to-r from-purple-600 to-fuchsia-400 rounded-full transition-all duration-150" style="width: 0%"></div>
+        </div>
+      </div>
+    </div>
+
+    <!-- CENTER ACTION SLOTS (E Special, Q Ultimate, F Pistol) -->
+    <div class="flex items-center justify-center gap-2">
+      <!-- Special E -->
+      <div class="dunwall-panel rounded-xl px-3 py-2 text-center min-w-[104px]">
+        <div class="text-[10px] font-mono-tech text-sky-300 font-bold">[E] SPECIAL</div>
+        <div id="hud-e-name" class="text-xs font-serif-title font-bold text-amber-100 mt-0.5">BLINK STRIKE</div>
+        <div id="hud-e-cd" class="text-[10px] font-mono-tech text-emerald-400 mt-0.5">READY • 1/2/3</div>
+      </div>
+
+      <!-- Ultimate Q -->
+      <div class="dunwall-panel rounded-xl px-3 py-2 text-center min-w-[104px]">
+        <div class="text-[10px] font-mono-tech text-violet-300 font-bold">[Q] ULTIMATE</div>
+        <div id="hud-q-name" class="text-xs font-serif-title font-bold text-amber-100 mt-0.5">VOID TEMPEST</div>
+        <div id="hud-q-cd" class="text-[10px] font-mono-tech text-slate-400 mt-0.5">CHARGE 0%</div>
+      </div>
+
+      <!-- Dunwall Pistol -->
+      <div class="dunwall-panel rounded-xl px-3 py-2 text-center min-w-[108px]">
+        <div class="text-[10px] font-mono-tech text-amber-300 font-bold">[F / RMB] PISTOL</div>
+        <div id="hud-ammo-text" class="text-xs font-mono-tech font-bold text-white mt-0.5">6 / 6</div>
+        <div id="hud-ammo-pips" class="flex items-center justify-center gap-1 mt-1"></div>
+      </div>
+    </div>
+
+    <!-- SYSTEM STATUS / CONTROLS QUICK-REF (Bottom Right) -->
+    <div class="dunwall-panel rounded-xl px-3.5 py-2.5 hidden md:flex flex-col gap-1 text-[10px] font-mono-tech min-w-[235px]">
+      <div class="flex items-center justify-between">
+        <span class="text-slate-400">CAMERA [V]:</span>
+        <span id="hud-view-mode" class="text-amber-200 font-bold">FIRST-PERSON</span>
+      </div>
+      <div class="flex items-center justify-between">
+        <span class="text-slate-400">LOCK-ON [MMB/G]:</span>
+        <span id="hud-lock-status" class="text-slate-300 font-bold">OFF</span>
+      </div>
+      <div class="flex items-center justify-between">
+        <span class="text-slate-400">MOUSE CAPTURE:</span>
+        <span id="hud-mouse-lock" class="text-amber-300 font-bold">CLICK ARENA</span>
+      </div>
+      <div class="text-[9px] text-slate-400 border-t border-slate-700/70 pt-1 mt-0.5">
+        WASD Move • 2x SPACE Air Surge • LMB Slash • CTRL Parry • B Fullscreen • ESC Menu
+      </div>
+    </div>
+  </div>
+
+  <!-- START / PAUSE / GAME-OVER MENU OVERLAY -->
+  <div id="menu-overlay" class="fixed inset-0 z-30 flex items-center justify-center bg-slate-950/78 backdrop-blur-md p-3 sm:p-5 overflow-y-auto">
+    <div class="dunwall-panel rounded-2xl max-w-3xl w-full p-5 sm:p-7 my-auto">
+
+      <!-- Title -->
+      <div class="text-center mb-4">
+        <div class="inline-block px-3 py-0.5 rounded-full bg-amber-500/15 border border-amber-400/35 text-[10px] font-mono-tech tracking-widest text-amber-300 uppercase mb-2">
+          3D Adaptive Action Combat
+        </div>
+        <h1 id="menu-title" class="font-serif-title font-extrabold text-2xl sm:text-4xl tracking-wider text-amber-100 mb-1">
+          VOID BLADE: DUNWALL ECHOES
+        </h1>
+        <p id="menu-subtitle" class="text-xs sm:text-sm text-slate-300 max-w-xl mx-auto">
+          Outsmart an adaptive Dunwall assassin that learns your melee combos, aerial plunges, pistol shots, and Void powers in real time.
+        </p>
+      </div>
+
+      <!-- Post-Match Stats (Hidden until Victory/Defeat) -->
+      <div id="menu-stats" class="hidden grid grid-cols-2 sm:grid-cols-4 gap-2 mb-4 font-mono-tech text-center">
+        <div class="bg-slate-900/90 border border-slate-700/70 rounded-xl p-2.5">
+          <div class="text-[10px] text-slate-400">OUTCOME</div>
+          <div id="stat-result" class="text-sm font-bold text-amber-300 mt-0.5">—</div>
+        </div>
+        <div class="bg-slate-900/90 border border-slate-700/70 rounded-xl p-2.5">
+          <div class="text-[10px] text-slate-400">PARRIES</div>
+          <div id="stat-parries" class="text-sm font-bold text-sky-300 mt-0.5">0</div>
+        </div>
+        <div class="bg-slate-900/90 border border-slate-700/70 rounded-xl p-2.5">
+          <div class="text-[10px] text-slate-400">UNPREDICTED HITS</div>
+          <div id="stat-unpred" class="text-sm font-bold text-emerald-300 mt-0.5">0</div>
+        </div>
+        <div class="bg-slate-900/90 border border-slate-700/70 rounded-xl p-2.5">
+          <div class="text-[10px] text-slate-400">PEAK AI SYNC</div>
+          <div id="stat-sync" class="text-sm font-bold text-rose-300 mt-0.5">0%</div>
+        </div>
+      </div>
+
+      <!-- Loadout & Enemy Selection -->
+      <div id="menu-intro" class="space-y-3.5 mb-5">
+
+        <!-- Enemy Archetype Selection (Unique 3D Facial Features) -->
+        <div>
+          <div class="text-[11px] font-mono-tech uppercase tracking-wider text-amber-300/90 mb-1.5">
+            1. Select Opponent (Unique 3D Face &amp; AI Rigor)
+          </div>
+          <div class="grid grid-cols-1 sm:grid-cols-3 gap-2">
+            <button id="tier-GUARD" onclick="selectEnemyTier('GUARD')" class="btn-ghost rounded-xl p-2.5 text-left">
+              <div class="font-serif-title font-bold text-xs text-amber-200">CITY WATCH OFFICER</div>
+              <div class="text-[11px] text-slate-400 mt-0.5">Scarred face, handlebar mustache &amp; peaked helmet • Standard AI</div>
+            </button>
+            <button id="tier-WHALER" onclick="selectEnemyTier('WHALER')" class="btn-ghost sel-active-gold rounded-xl p-2.5 text-left">
+              <div class="font-serif-title font-bold text-xs text-amber-200">THE WHALER</div>
+              <div class="text-[11px] text-slate-400 mt-0.5">Brass gasmask, glowing goggles &amp; twin respirators • High AI</div>
+            </button>
+            <button id="tier-OUTSIDER" onclick="selectEnemyTier('OUTSIDER')" class="btn-ghost rounded-xl p-2.5 text-left">
+              <div class="font-serif-title font-bold text-xs text-amber-200">VOID ARCHON</div>
+              <div class="text-[11px] text-slate-400 mt-0.5">Porcelain mask, glowing Void sigil &amp; iron jawplate • Apex AI</div>
+            </button>
+          </div>
+        </div>
+
+        <!-- Special [E] Power Selection -->
+        <div>
+          <div class="text-[11px] font-mono-tech uppercase tracking-wider text-sky-300 mb-1.5">
+            2. Choose Special Power [E] (Also quick-switch with 1, 2, 3)
+          </div>
+          <div class="grid grid-cols-1 sm:grid-cols-3 gap-2">
+            <button id="epow-BLINK" onclick="selectEPower('BLINK')" class="btn-ghost sel-active rounded-xl p-2.5 text-left">
+              <div class="font-serif-title font-bold text-xs text-sky-200">BLINK STRIKE</div>
+              <div class="text-[11px] text-slate-400 mt-0.5">Teleport forward into a swift Void slash.</div>
+            </button>
+            <button id="epow-PULL" onclick="selectEPower('PULL')" class="btn-ghost rounded-xl p-2.5 text-left">
+              <div class="font-serif-title font-bold text-xs text-sky-200">FAR REACH</div>
+              <div class="text-[11px] text-slate-400 mt-0.5">Void tendril yanks enemy off-balance &amp; deals damage.</div>
+            </button>
+            <button id="epow-TIME" onclick="selectEPower('TIME')" class="btn-ghost rounded-xl p-2.5 text-left">
+              <div class="font-serif-title font-bold text-xs text-sky-200">BEND TIME</div>
+              <div class="text-[11px] text-slate-400 mt-0.5">Slow enemy &amp; rain to 22% speed for 4.5s.</div>
+            </button>
+          </div>
+        </div>
+
+        <!-- Ultimate [Q] Power Selection -->
+        <div>
+          <div class="text-[11px] font-mono-tech uppercase tracking-wider text-violet-300 mb-1.5">
+            3. Choose Ultimate Power [Q] (Shatters Guard &amp; Scrambles AI Memory)
+          </div>
+          <div class="grid grid-cols-1 sm:grid-cols-3 gap-2">
+            <button id="qpow-TEMPEST" onclick="selectQPower('TEMPEST')" class="btn-ghost sel-active rounded-xl p-2.5 text-left">
+              <div class="font-serif-title font-bold text-xs text-violet-200">VOID TEMPEST</div>
+              <div class="text-[11px] text-slate-400 mt-0.5">Massive shockwave blast with heavy knockback.</div>
+            </button>
+            <button id="qpow-SWARM" onclick="selectQPower('SWARM')" class="btn-ghost rounded-xl p-2.5 text-left">
+              <div class="font-serif-title font-bold text-xs text-violet-200">VOID SWARM</div>
+              <div class="text-[11px] text-slate-400 mt-0.5">Unleash devouring shadow orbs over 5 seconds.</div>
+            </button>
+            <button id="qpow-SHADOW" onclick="selectQPower('SHADOW')" class="btn-ghost rounded-xl p-2.5 text-left">
+              <div class="font-serif-title font-bold text-xs text-violet-200">SHADOW WALK</div>
+              <div class="text-[11px] text-slate-400 mt-0.5">Teleport behind enemy for a devastating backstab.</div>
+            </button>
+          </div>
+        </div>
+
+        <!-- Controls Reference -->
+        <div class="bg-slate-900/80 border border-slate-700/60 rounded-xl p-3 grid grid-cols-2 sm:grid-cols-4 gap-2 text-[11px] font-mono-tech text-slate-300">
+          <div><span class="text-amber-300 font-bold">WASD</span> Move</div>
+          <div><span class="text-amber-300 font-bold">SPACE x2</span> Air Surge</div>
+          <div><span class="text-amber-300 font-bold">LMB</span> Sword Combo</div>
+          <div><span class="text-amber-300 font-bold">CTRL</span> Block / Parry</div>
+          <div><span class="text-amber-300 font-bold">F / RMB</span> Fire Pistol</div>
+          <div><span class="text-amber-300 font-bold">R</span> Reload Pistol</div>
+          <div><span class="text-amber-300 font-bold">E / Q</span> Void Powers</div>
+          <div><span class="text-amber-300 font-bold">MMB / G</span> Lock-On</div>
+        </div>
+      </div>
+
+      <!-- Action Buttons -->
+      <div class="flex flex-wrap items-center justify-center gap-2.5">
+        <button id="btn-start" onclick="startOrResumeGame()" class="btn-dunwall rounded-xl px-7 py-3 font-serif-title font-extrabold text-sm tracking-widest uppercase">
+          ENTER THE COURTYARD
+        </button>
+        <button id="btn-restart" onclick="restartDuel(false)" class="btn-ghost rounded-xl px-4 py-3 font-mono-tech text-xs font-bold">
+          NEW DUEL (RESET AI)
+        </button>
+        <button id="btn-persist" onclick="togglePersistMemory()" class="btn-ghost rounded-xl px-4 py-3 font-mono-tech text-xs font-bold">
+          PERSIST AI: ON
+        </button>
+        <button id="btn-fullscreen" onclick="toggleFullscreen()" class="btn-ghost rounded-xl px-4 py-3 font-mono-tech text-xs font-bold">
+          FULLSCREEN [B]
+        </button>
+      </div>
+    </div>
+  </div>
+
+  <script>
+    /* =========================================================================
+       1. PROCEDURAL WEB AUDIO ENGINE (No external audio assets needed)
+       ========================================================================= */
+    class DunwallAudio {
+      constructor() {
+        this.ctx = null;
+      }
+      init() {
+        try {
+          if (!this.ctx) {
+            const AC = window.AudioContext || window.webkitAudioContext;
+            if (AC) this.ctx = new AC();
+          }
+          if (this.ctx && this.ctx.state === 'suspended') {
+            this.ctx.resume().catch(() => {});
+          }
+        } catch (e) {}
+      }
+      playSlash(pitch = 1.0) {
+        if (!this.ctx) return;
+        const now = this.ctx.currentTime;
+        const len = Math.floor(this.ctx.sampleRate * 0.14);
+        const buf = this.ctx.createBuffer(1, len, this.ctx.sampleRate);
+        const data = buf.getChannelData(0);
+        for (let i = 0; i < len; i++) data[i] = (Math.random() * 2 - 1) * (1 - i / len);
+        const src = this.ctx.createBufferSource();
+        src.buffer = buf;
+        const flt = this.ctx.createBiquadFilter();
+        flt.type = 'bandpass';
+        flt.frequency.setValueAtTime(1750 * pitch, now);
+        flt.frequency.exponentialRampToValueAtTime(340 * pitch, now + 0.13);
+        const gain = this.ctx.createGain();
+        gain.gain.setValueAtTime(0.22, now);
+        gain.gain.exponentialRampToValueAtTime(0.005, now + 0.14);
+        src.connect(flt); flt.connect(gain); gain.connect(this.ctx.destination);
+        src.start(now);
+      }
+      playHit(heavy = false) {
+        if (!this.ctx) return;
+        const now = this.ctx.currentTime;
+        const osc = this.ctx.createOscillator();
+        const gain = this.ctx.createGain();
+        osc.type = heavy ? 'sawtooth' : 'triangle';
+        osc.frequency.setValueAtTime(heavy ? 185 : 135, now);
+        osc.frequency.exponentialRampToValueAtTime(36, now + 0.19);
+        gain.gain.setValueAtTime(heavy ? 0.34 : 0.24, now);
+        gain.gain.exponentialRampToValueAtTime(0.001, now + 0.2);
+        osc.connect(gain); gain.connect(this.ctx.destination);
+        osc.start(now); osc.stop(now + 0.21);
+      }
+      playParry(perfect = true) {
+        if (!this.ctx) return;
+        const now = this.ctx.currentTime;
+        const freqs = perfect ? [1120, 1690, 2540] : [760, 1140];
+        freqs.forEach((f, i) => {
+          const osc = this.ctx.createOscillator();
+          const gain = this.ctx.createGain();
+          osc.type = i === 0 ? 'square' : 'sine';
+          osc.frequency.setValueAtTime(f, now);
+          osc.frequency.exponentialRampToValueAtTime(f * 0.78, now + 0.32);
+          gain.gain.setValueAtTime(perfect ? 0.14 : 0.09, now);
+          gain.gain.exponentialRampToValueAtTime(0.001, now + 0.34);
+          osc.connect(gain); gain.connect(this.ctx.destination);
+          osc.start(now); osc.stop(now + 0.35);
+        });
+      }
+      playVoidPower(deep = false) {
+        if (!this.ctx) return;
+        const now = this.ctx.currentTime;
+        const osc = this.ctx.createOscillator();
+        const gain = this.ctx.createGain();
+        osc.type = 'sine';
+        osc.frequency.setValueAtTime(deep ? 160 : 540, now);
+        osc.frequency.exponentialRampToValueAtTime(deep ? 52 : 120, now + 0.38);
+        gain.gain.setValueAtTime(0.26, now);
+        gain.gain.exponentialRampToValueAtTime(0.001, now + 0.4);
+        osc.connect(gain); gain.connect(this.ctx.destination);
+        osc.start(now); osc.stop(now + 0.42);
+      }
+      playGunshot() {
+        if (!this.ctx) return;
+        const now = this.ctx.currentTime;
+        // Crack noise
+        const len = Math.floor(this.ctx.sampleRate * 0.22);
+        const buf = this.ctx.createBuffer(1, len, this.ctx.sampleRate);
+        const data = buf.getChannelData(0);
+        for (let i = 0; i < len; i++) data[i] = (Math.random() * 2 - 1) * Math.pow(1 - i / len, 2);
+        const noise = this.ctx.createBufferSource();
+        noise.buffer = buf;
+        const flt = this.ctx.createBiquadFilter();
+        flt.type = 'lowpass';
+        flt.frequency.setValueAtTime(2800, now);
+        flt.frequency.exponentialRampToValueAtTime(220, now + 0.2);
+        const g1 = this.ctx.createGain();
+        g1.gain.setValueAtTime(0.38, now);
+        g1.gain.exponentialRampToValueAtTime(0.005, now + 0.22);
+        noise.connect(flt); flt.connect(g1); g1.connect(this.ctx.destination);
+        noise.start(now);
+
+        // Low barrel punch
+        const osc = this.ctx.createOscillator();
+        const g2 = this.ctx.createGain();
+        osc.type = 'triangle';
+        osc.frequency.setValueAtTime(190, now);
+        osc.frequency.exponentialRampToValueAtTime(38, now + 0.14);
+        g2.gain.setValueAtTime(0.32, now);
+        g2.gain.exponentialRampToValueAtTime(0.001, now + 0.15);
+        osc.connect(g2); g2.connect(this.ctx.destination);
+        osc.start(now); osc.stop(now + 0.16);
+      }
+      playClick() {
+        if (!this.ctx) return;
+        const now = this.ctx.currentTime;
+        const osc = this.ctx.createOscillator();
+        const g = this.ctx.createGain();
+        osc.type = 'square';
+        osc.frequency.setValueAtTime(920, now);
+        g.gain.setValueAtTime(0.08, now);
+        g.gain.exponentialRampToValueAtTime(0.001, now + 0.04);
+        osc.connect(g); g.connect(this.ctx.destination);
+        osc.start(now); osc.stop(now + 0.045);
+      }
+      playStep() {
+        if (!this.ctx) return;
+        const now = this.ctx.currentTime;
+        const osc = this.ctx.createOscillator();
+        const g = this.ctx.createGain();
+        osc.type = 'sine';
+        osc.frequency.setValueAtTime(95 + Math.random() * 20, now);
+        osc.frequency.exponentialRampToValueAtTime(42, now + 0.06);
+        g.gain.setValueAtTime(0.06, now);
+        g.gain.exponentialRampToValueAtTime(0.001, now + 0.065);
+        osc.connect(g); g.connect(this.ctx.destination);
+        osc.start(now); osc.stop(now + 0.07);
+      }
+    }
+    const audio = new DunwallAudio();
+
+    /* =========================================================================
+       2. ADAPTIVE PATTERN-LEARNING AI ENGINE (Real-Time Action Predictor)
+       ========================================================================= */
+    const ACTION_TYPES = ['SLASH', 'COMBO', 'AIR_SLASH', 'BLINK_E', 'PULL_E', 'TIME_E', 'PISTOL', 'ULT_Q', 'COUNTER'];
+
+    class AdaptiveActionAI {
+      constructor() {
+        this.tier = 'WHALER'; // GUARD, WHALER, OUTSIDER
+        this.reset();
+      }
+      reset() {
+        this.history = [];
+        this.freq = {};
+        ACTION_TYPES.forEach(a => { this.freq[a] = 0.25; });
+        this.markov1 = {};
+        this.markov2 = {};
+        this.strafeBias = 0; // <0 prefers left, >0 prefers right
+        this.sync = 0;
+        this.peakSync = 0;
+        this.currentPred = { action: 'SLASH', conf: 0.2, reason: 'Observing opening stance...' };
+      }
+      getAdaptRate() {
+        if (this.tier === 'GUARD') return 0.72;
+        if (this.tier === 'OUTSIDER') return 1.25;
+        return 1.0;
+      }
+      recordStrafe(dir) {
+        this.strafeBias = this.strafeBias * 0.96 + dir * 0.04;
+      }
+      scrambleMemory() {
+        ACTION_TYPES.forEach(a => { this.freq[a] = 0.25 + (this.freq[a] - 0.25) * 0.4; });
+        [this.markov1, this.markov2].forEach(tbl => {
+          Object.keys(tbl).forEach(k => {
+            Object.keys(tbl[k]).forEach(a => { tbl[k][a] *= 0.4; });
+          });
+        });
+        this.sync = Math.max(0, this.sync - 35);
+        this.currentPred = { action: 'SCRAMBLED', conf: 0.15, reason: 'Void surge scrambled neural memory!' };
+      }
+      predictNext() {
+        const n = this.history.length;
+        if (n < 2) {
+          this.currentPred = { action: 'SCANNING', conf: 0.2, reason: 'Gathering baseline combat data...' };
+          return this.currentPred;
+        }
+        const scores = {};
+        ACTION_TYPES.forEach(a => { scores[a] = 0; });
+        let reason = 'Frequency bias detected';
+        let bestDriverConf = 0;
+
+        // 1. Recency-weighted Frequency
+        let freqSum = 0;
+        ACTION_TYPES.forEach(a => { freqSum += this.freq[a]; });
+        let topF = 'SLASH', maxF = 0;
+        ACTION_TYPES.forEach(a => {
+          const p = this.freq[a] / Math.max(0.001, freqSum);
+          scores[a] += p * 1.1;
+          if (p > maxF) { maxF = p; topF = a; }
+        });
+        if (maxF > 0.34) {
+          bestDriverConf = maxF;
+          reason = `Habit bias: favors ${topF.replace('_', ' ')} (${Math.round(maxF * 100)}%)`;
+        }
+
+        // 2. Markov-1 Transition
+        const k1 = this.history[n - 1];
+        if (this.markov1[k1]) {
+          let s1 = 0, top1 = 'SLASH', m1 = 0;
+          Object.values(this.markov1[k1]).forEach(v => { s1 += v; });
+          Object.entries(this.markov1[k1]).forEach(([a, v]) => {
+            const p = v / Math.max(0.001, s1);
+            scores[a] += p * 1.9;
+            if (p > m1) { m1 = p; top1 = a; }
+          });
+          if (s1 >= 1.4 && m1 > 0.42) {
+            bestDriverConf = Math.max(bestDriverConf, m1);
+            reason = `1-Step pattern: ${k1.replace('_',' ')} → ${top1.replace('_',' ')}`;
+          }
+        }
+
+        // 3. Markov-2 Sequence
+        if (n >= 2 && this.tier !== 'GUARD') {
+          const k2 = `${this.history[n - 2]}>${this.history[n - 1]}`;
+          if (this.markov2[k2]) {
+            let s2 = 0, top2 = 'SLASH', m2 = 0;
+            Object.values(this.markov2[k2]).forEach(v => { s2 += v; });
+            Object.entries(this.markov2[k2]).forEach(([a, v]) => {
+              const p = v / Math.max(0.001, s2);
+              scores[a] += p * 2.8;
+              if (p > m2) { m2 = p; top2 = a; }
+            });
+            if (s2 >= 1.1 && m2 > 0.45) {
+              bestDriverConf = Math.max(bestDriverConf, m2 + 0.12);
+              reason = `2-Step combo locked: ${this.history[n - 2]} → ${this.history[n - 1]} → ${top2}`;
+            }
+          }
+        }
+
+        // Pick top predicted action
+        let totalS = 0, bestAct = 'SLASH', maxS = 0;
+        ACTION_TYPES.forEach(a => {
+          totalS += scores[a];
+          if (scores[a] > maxS) { maxS = scores[a]; bestAct = a; }
+        });
+        const normP = maxS / Math.max(0.001, totalS);
+        const conf = Math.min(0.96, Math.max(0.2, normP * 1.35 * this.getAdaptRate() * (0.55 + 0.45 * Math.min(1, n / 6))));
+
+        this.currentPred = { action: bestAct, conf, reason };
+        return this.currentPred;
+      }
+
+      // Evaluates whether AI predicted the player's action, then learns from it
+      evaluateAndLearn(actualAction) {
+        const pred = this.currentPred;
+        const matched = (pred.action === actualAction);
+        const adaptRate = this.getAdaptRate();
+        const counterChance = matched ? Math.min(0.86, pred.conf * 0.92 * adaptRate) : 0;
+        const countered = matched && (Math.random() < counterChance) && (actualAction !== 'ULT_Q');
+
+        // Update Sync Meter
+        if (matched) {
+          this.sync = Math.min(100, this.sync + Math.round(14 * adaptRate));
+        } else {
+          this.sync = Math.max(0, this.sync - 8);
+        }
+        if (this.sync > this.peakSync) this.peakSync = this.sync;
+
+        // Learn with exponential recency decay
+        const decay = this.tier === 'OUTSIDER' ? 0.80 : this.tier === 'WHALER' ? 0.85 : 0.90;
+        ACTION_TYPES.forEach(a => { this.freq[a] *= decay; });
+        this.freq[actualAction] = (this.freq[actualAction] || 0) + 1.0;
+
+        const n = this.history.length;
+        if (n >= 1) {
+          const k1 = this.history[n - 1];
+          if (!this.markov1[k1]) this.markov1[k1] = {};
+          Object.keys(this.markov1[k1]).forEach(a => { this.markov1[k1][a] *= decay; });
+          this.markov1[k1][actualAction] = (this.markov1[k1][actualAction] || 0) + 1.0;
+        }
+        if (n >= 2) {
+          const k2 = `${this.history[n - 2]}>${this.history[n - 1]}`;
+          if (!this.markov2[k2]) this.markov2[k2] = {};
+          Object.keys(this.markov2[k2]).forEach(a => { this.markov2[k2][a] *= decay; });
+          this.markov2[k2][actualAction] = (this.markov2[k2][actualAction] || 0) + 1.0;
+        }
+
+        this.history.push(actualAction);
+        if (this.history.length > 40) this.history.shift();
+
+        // Prepare next prediction immediately
+        this.predictNext();
+
+        return { matched, countered, reason: pred.reason, conf: pred.conf };
+      }
+    }
+    const ai = new AdaptiveActionAI();
+
+    /* =========================================================================
+       3. THREE.JS SCENE, BRIGHTER MOONLIT COURTYARD & ATMOSPHERE
+       ========================================================================= */
+    const canvas = document.getElementById('game-canvas');
+    const renderer = new THREE.WebGLRenderer({ canvas, antialias: true, powerPreference: 'high-performance' });
+    renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 2));
+    renderer.setSize(window.innerWidth, window.innerHeight);
+    renderer.shadowMap.enabled = true;
+    renderer.shadowMap.type = THREE.PCFSoftShadowMap;
+    renderer.toneMapping = THREE.ACESFilmicToneMapping;
+    renderer.toneMappingExposure = 1.48; // Bright, crisp moonlit visibility
+
+    const scene = new THREE.Scene();
+    scene.background = new THREE.Color(0x162234);
+    scene.fog = new THREE.FogExp2(0x162234, 0.017); // Soft atmospheric fog
+
+    const camera = new THREE.PerspectiveCamera(72, window.innerWidth / window.innerHeight, 0.1, 140);
+    scene.add(camera);
+
+    // Lighting — Bright Victorian Moonlit Courtyard
+    const hemiLight = new THREE.HemisphereLight(0x9ec5f0, 0x2a3345, 1.05);
+    scene.add(hemiLight);
+
+    const moonLight = new THREE.DirectionalLight(0xcbe2ff, 1.55);
+    moonLight.position.set(16, 28, 12);
+    moonLight.castShadow = true;
+    moonLight.shadow.mapSize.set(1024, 1024);
+    moonLight.shadow.camera.near = 2;
+    moonLight.shadow.camera.far = 70;
+    const d = 24;
+    moonLight.shadow.camera.left = -d;
+    moonLight.shadow.camera.right = d;
+    moonLight.shadow.camera.top = d;
+    moonLight.shadow.camera.bottom = -d;
+    scene.add(moonLight);
+
+    // Central courtyard overhead skylight so combat silhouettes & faces are always clear
+    const centerFill = new THREE.PointLight(0x8ec5fc, 1.35, 36);
+    centerFill.position.set(0, 9.5, 0);
+    scene.add(centerFill);
+
+    // Procedural wet cobblestone texture (No external image URLs)
+    function createCobbleTexture() {
+      const c = document.createElement('canvas');
+      c.width = 512; c.height = 512;
+      const g = c.getContext('2d');
+      g.fillStyle = '#1f2836';
+      g.fillRect(0, 0, 512, 512);
+      for (let row = 0; row < 16; row++) {
+        for (let col = 0; col < 8; col++) {
+          const x = col * 64 + (row % 2 === 0 ? 0 : 32);
+          const y = row * 32;
+          const shade = 44 + Math.floor(Math.random() * 24);
+          g.fillStyle = `rgb(${shade}, ${shade + 8}, ${shade + 18})`;
+          g.fillRect((x % 512) + 2, y + 2, 58, 26);
+        }
+      }
+      const tex = new THREE.CanvasTexture(c);
+      tex.wrapS = THREE.RepeatWrapping;
+      tex.wrapT = THREE.RepeatWrapping;
+      tex.repeat.set(9, 9);
+      return tex;
+    }
+
+    // Courtyard Floor
+    const ARENA_RADIUS = 17.5;
+    const floorMat = new THREE.MeshStandardMaterial({
+      map: createCobbleTexture(),
+      roughness: 0.48,
+      metalness: 0.25
+    });
+    const floor = new THREE.Mesh(new THREE.CylinderGeometry(ARENA_RADIUS + 2.5, ARENA_RADIUS + 2.5, 0.5, 48), floorMat);
+    floor.position.y = -0.25;
+    floor.receiveShadow = true;
+    scene.add(floor);
+
+    // Decorative central brass & slate courtyard compass inlay
+    const ringMat = new THREE.MeshStandardMaterial({ color: 0xb68d4c, roughness: 0.4, metalness: 0.75 });
+    const centerRing = new THREE.Mesh(new THREE.RingGeometry(4.4, 4.7, 48), ringMat);
+    centerRing.rotation.x = -Math.PI / 2;
+    centerRing.position.y = 0.015;
+    scene.add(centerRing);
+
+    // Glowing Full Moon in the sky
+    const moonDisc = new THREE.Mesh(
+      new THREE.SphereGeometry(3.2, 20, 20),
+      new THREE.MeshBasicMaterial({ color: 0xe6f2ff })
+    );
+    moonDisc.position.set(28, 34, -46);
+    scene.add(moonDisc);
+
+    // Gothic Courtyard Perimeter Walls, Pillars & Flickering Dunwall Streetlamps
+    const stoneMat = new THREE.MeshStandardMaterial({ color: 0x323d4f, roughness: 0.82, metalness: 0.1 });
+    const ironMat = new THREE.MeshStandardMaterial({ color: 0x1b222e, roughness: 0.45, metalness: 0.8 });
+    const streetLamps = [];
+
+    const pillarCount = 12;
+    for (let i = 0; i < pillarCount; i++) {
+      const ang = (i / pillarCount) * Math.PI * 2;
+      const px = Math.cos(ang) * (ARENA_RADIUS + 1.0);
+      const pz = Math.sin(ang) * (ARENA_RADIUS + 1.0);
+
+      // Stone Pillar
+      const pillar = new THREE.Mesh(new THREE.BoxGeometry(1.5, 8.2, 1.5), stoneMat);
+      pillar.position.set(px, 4.1, pz);
+      pillar.lookAt(0, 4.1, 0);
+      pillar.castShadow = true;
+      pillar.receiveShadow = true;
+      scene.add(pillar);
+
+      // Low perimeter gothic wall between pillars
+      const nextAng = ((i + 1) / pillarCount) * Math.PI * 2;
+      const midAng = (ang + nextAng) * 0.5;
+      const wx = Math.cos(midAng) * (ARENA_RADIUS + 1.2);
+      const wz = Math.sin(midAng) * (ARENA_RADIUS + 1.2);
+      const wall = new THREE.Mesh(new THREE.BoxGeometry(9.6, 2.8, 0.9), stoneMat);
+      wall.position.set(wx, 1.4, wz);
+      wall.lookAt(0, 1.4, 0);
+      wall.receiveShadow = true;
+      scene.add(wall);
+
+      // Alternate Streetlamps (Warm Amber & Whale-Oil Cyan)
+      if (i % 2 === 0) {
+        const lx = Math.cos(ang) * (ARENA_RADIUS - 0.6);
+        const lz = Math.sin(ang) * (ARENA_RADIUS - 0.6);
+        const post = new THREE.Mesh(new THREE.CylinderGeometry(0.11, 0.16, 4.4, 8), ironMat);
+        post.position.set(lx, 2.2, lz);
+        scene.add(post);
+
+        const isWhaleOil = (i % 4 === 0);
+        const lampColor = isWhaleOil ? 0x38bdf8 : 0xffb347;
+        const lantern = new THREE.Mesh(
+          new THREE.OctahedronGeometry(0.32, 0),
+          new THREE.MeshBasicMaterial({ color: lampColor })
+        );
+        lantern.position.set(lx, 4.65, lz);
+        scene.add(lantern);
+
+        const light = new THREE.PointLight(lampColor, 1.5, 16);
+        light.position.set(lx, 4.5, lz);
+        scene.add(light);
+        streetLamps.push({ light, baseIntensity: 1.5, phase: i * 1.7 });
+      }
+    }
+
+    // Falling Dunwall Rain Particles
+    const rainCount = 420;
+    const rainGeo = new THREE.BufferGeometry();
+    const rainPos = new Float32Array(rainCount * 3);
+    for (let i = 0; i < rainCount; i++) {
+      rainPos[i * 3] = (Math.random() - 0.5) * 40;
+      rainPos[i * 3 + 1] = Math.random() * 18;
+      rainPos[i * 3 + 2] = (Math.random() - 0.5) * 40;
+    }
+    rainGeo.setAttribute('position', new THREE.BufferAttribute(rainPos, 3));
+    const rainMat = new THREE.PointsMaterial({ color: 0x9ec5eb, size: 0.1, transparent: true, opacity: 0.5 });
+    const rainSystem = new THREE.Points(rainGeo, rainMat);
+    scene.add(rainSystem);
+
+    /* =========================================================================
+       4. FIRST-PERSON VIEWMODEL (BRIGHTLY LIT FOLDING BLADE + DUNWALL PISTOL)
+       ========================================================================= */
+    const viewmodelGroup = new THREE.Group();
+    camera.add(viewmodelGroup);
+
+    // Dedicated viewmodel illumination so sword & pistol are always bright and sharp
+    const viewLight = new THREE.PointLight(0xeef6ff, 1.45, 5.5);
+    viewLight.position.set(0.15, 0.35, -0.2);
+    camera.add(viewLight);
+
+    // RIGHT HAND: Corvo-style Folding Assassin Blade
+    const swordPivot = new THREE.Group();
+    swordPivot.position.set(0.42, -0.34, -0.62);
+    viewmodelGroup.add(swordPivot);
+
+    const hiltMat = new THREE.MeshStandardMaterial({ color: 0x8b6232, roughness: 0.35, metalness: 0.85 });
+    const steelMat = new THREE.MeshStandardMaterial({
+      color: 0xe6eef8,
+      emissive: 0x1e2c3e,
+      emissiveIntensity: 0.45,
+      roughness: 0.16,
+      metalness: 0.92
+    });
+    const edgeGlowMat = new THREE.MeshBasicMaterial({ color: 0xdbeafe });
+
+    const swordGrip = new THREE.Mesh(new THREE.CylinderGeometry(0.024, 0.028, 0.22, 10), hiltMat);
+    swordGrip.rotation.x = Math.PI * 0.18;
+    swordPivot.add(swordGrip);
+
+    const guardBar = new THREE.Mesh(new THREE.BoxGeometry(0.16, 0.032, 0.045), hiltMat);
+    guardBar.position.set(0, 0.11, -0.02);
+    swordPivot.add(guardBar);
+
+    const bladeMain = new THREE.Mesh(new THREE.BoxGeometry(0.028, 0.72, 0.068), steelMat);
+    bladeMain.position.set(0, 0.47, -0.08);
+    bladeMain.rotation.x = -0.14;
+    swordPivot.add(bladeMain);
+
+    // Bright gleaming edge spine along blade front
+    const bladeEdge = new THREE.Mesh(new THREE.BoxGeometry(0.008, 0.71, 0.014), edgeGlowMat);
+    bladeEdge.position.set(0, 0.47, -0.118);
+    bladeEdge.rotation.x = -0.14;
+    swordPivot.add(bladeEdge);
+
+    // LEFT HAND: Dunwall Whale-Oil Flintlock Pistol + Glowing Outsider's Mark
+    const leftHandPivot = new THREE.Group();
+    leftHandPivot.position.set(-0.42, -0.34, -0.58);
+    viewmodelGroup.add(leftHandPivot);
+
+    const woodMat = new THREE.MeshStandardMaterial({ color: 0x5c361d, roughness: 0.65, metalness: 0.15 });
+    const brassMat = new THREE.MeshStandardMaterial({ color: 0xd9a74e, roughness: 0.3, metalness: 0.88 });
+    const gunBarrelMat = new THREE.MeshStandardMaterial({
+      color: 0x94a3b8,
+      emissive: 0x1e293b,
+      emissiveIntensity: 0.35,
+      roughness: 0.28,
+      metalness: 0.88
+    });
+
+    const pistolGrip = new THREE.Mesh(new THREE.BoxGeometry(0.045, 0.14, 0.065), woodMat);
+    pistolGrip.position.set(0, -0.05, 0.06);
+    pistolGrip.rotation.x = 0.45;
+    leftHandPivot.add(pistolGrip);
+
+    const pistolBody = new THREE.Mesh(new THREE.BoxGeometry(0.055, 0.068, 0.24), woodMat);
+    pistolBody.position.set(0, 0.02, -0.05);
+    leftHandPivot.add(pistolBody);
+
+    const pistolBarrel = new THREE.Mesh(new THREE.CylinderGeometry(0.022, 0.026, 0.34, 12), gunBarrelMat);
+    pistolBarrel.rotation.x = Math.PI / 2;
+    pistolBarrel.position.set(0, 0.055, -0.16);
+    leftHandPivot.add(pistolBarrel);
+
+    const brassTrim = new THREE.Mesh(new THREE.CylinderGeometry(0.029, 0.029, 0.04, 12), brassMat);
+    brassTrim.rotation.x = Math.PI / 2;
+    brassTrim.position.set(0, 0.055, -0.28);
+    leftHandPivot.add(brassTrim);
+
+    // Glowing Outsider's Mark on back of left gauntlet
+    const voidMark = new THREE.Mesh(
+      new THREE.RingGeometry(0.018, 0.032, 6),
+      new THREE.MeshBasicMaterial({ color: 0x38bdf8, side: THREE.DoubleSide })
+    );
+    voidMark.position.set(0.025, 0.01, 0.09);
+    voidMark.rotation.y = Math.PI * 0.4;
+    leftHandPivot.add(voidMark);
+
+    const muzzleFlashLight = new THREE.PointLight(0xffb74d, 0, 8);
+    muzzleFlashLight.position.set(0, 0.06, -0.38);
+    leftHandPivot.add(muzzleFlashLight);
+
+    // THIRD-PERSON PLAYER MODEL (Shown when toggling V)
+    const playerMesh = new THREE.Group();
+    const pCoat = new THREE.Mesh(
+      new THREE.CylinderGeometry(0.32, 0.48, 1.35, 10),
+      new THREE.MeshStandardMaterial({ color: 0x1b2638, roughness: 0.7 })
+    );
+    pCoat.position.y = 0.85;
+    playerMesh.add(pCoat);
+    const pHood = new THREE.Mesh(
+      new THREE.SphereGeometry(0.26, 12, 12),
+      new THREE.MeshStandardMaterial({ color: 0x131b29, roughness: 0.7 })
+    );
+    pHood.position.y = 1.65;
+    playerMesh.add(pHood);
+    playerMesh.visible = false;
+    scene.add(playerMesh);
+
+    /* =========================================================================
+       5. 3D ENEMY BUILDER WITH UNIQUE FACIAL FEATURES PER ARCHETYPE
+       ========================================================================= */
+    const enemyGroup = new THREE.Group();
+    enemyGroup.rotation.order = 'YXZ';
+    scene.add(enemyGroup);
+
+    let enemyBladeMat, enemyRightArm, enemyLeftArm, enemyHeadGroup, enemyEyeMat;
+
+    function buildEnemyModel(tier) {
+      while (enemyGroup.children.length > 0) {
+        enemyGroup.remove(enemyGroup.children[0]);
+      }
+
+      const cloakColor = tier === 'GUARD' ? 0x1f3654 : tier === 'OUTSIDER' ? 0x19122b : 0x262930;
+      const accentColor = tier === 'GUARD' ? 0xd9a74e : tier === 'OUTSIDER' ? 0x38bdf8 : 0xb45309;
+      const coatMat = new THREE.MeshStandardMaterial({ color: cloakColor, roughness: 0.62, metalness: 0.2 });
+      const armorMat = new THREE.MeshStandardMaterial({ color: 0x3b4557, roughness: 0.4, metalness: 0.7 });
+      const trimMat = new THREE.MeshStandardMaterial({ color: accentColor, roughness: 0.3, metalness: 0.85 });
+
+      // Boots / Legs
+      const legMat = new THREE.MeshStandardMaterial({ color: 0x141821, roughness: 0.7 });
+      const leftLeg = new THREE.Mesh(new THREE.CylinderGeometry(0.11, 0.09, 0.82, 8), legMat);
+      leftLeg.position.set(-0.18, 0.41, 0);
+      enemyGroup.add(leftLeg);
+      const rightLeg = new THREE.Mesh(new THREE.CylinderGeometry(0.11, 0.09, 0.82, 8), legMat);
+      rightLeg.position.set(0.18, 0.41, 0);
+      enemyGroup.add(rightLeg);
+
+      // Coat / Torso
+      const torso = new THREE.Mesh(new THREE.CylinderGeometry(0.36, 0.52, 1.05, 12), coatMat);
+      torso.position.y = 1.15;
+      torso.castShadow = true;
+      enemyGroup.add(torso);
+
+      // Pauldrons / Shoulder Armor
+      [-0.42, 0.42].forEach(sx => {
+        const pauldron = new THREE.Mesh(new THREE.SphereGeometry(0.19, 10, 10), armorMat);
+        pauldron.position.set(sx, 1.56, 0);
+        pauldron.scale.set(1.1, 0.75, 1.0);
+        enemyGroup.add(pauldron);
+      });
+
+      // Sash / Chest Belt
+      const belt = new THREE.Mesh(new THREE.CylinderGeometry(0.38, 0.39, 0.14, 12), trimMat);
+      belt.position.y = 1.02;
+      enemyGroup.add(belt);
+
+      // HEAD GROUP (Distinct 3D Facial Features per Enemy!)
+      enemyHeadGroup = new THREE.Group();
+      enemyHeadGroup.position.set(0, 1.92, 0);
+      enemyGroup.add(enemyHeadGroup);
+
+      if (tier === 'GUARD') {
+        // CITY WATCH OFFICER: Human face, nose, furrowed brows, glowing eyes, handlebar mustache, chin beard, cheek scar & peaked brass helmet
+        const skinMat = new THREE.MeshStandardMaterial({ color: 0xd9a78b, roughness: 0.65 });
+        const hairMat = new THREE.MeshStandardMaterial({ color: 0x2b1d14, roughness: 0.85 });
+        const head = new THREE.Mesh(new THREE.SphereGeometry(0.24, 16, 16), skinMat);
+        head.scale.set(0.92, 1.08, 0.96);
+        enemyHeadGroup.add(head);
+
+        // Sculpted Nose
+        const nose = new THREE.Mesh(new THREE.ConeGeometry(0.04, 0.1, 6), skinMat);
+        nose.position.set(0, -0.01, 0.24);
+        nose.rotation.x = Math.PI * 0.42;
+        enemyHeadGroup.add(nose);
+
+        // Angry Furrowed Eyebrows
+        [-0.08, 0.08].forEach((ex, idx) => {
+          const brow = new THREE.Mesh(new THREE.BoxGeometry(0.09, 0.025, 0.03), hairMat);
+          brow.position.set(ex, 0.08, 0.21);
+          brow.rotation.z = idx === 0 ? -0.25 : 0.25;
+          enemyHeadGroup.add(brow);
+        });
+
+        // Glowing Determined Eyes
+        enemyEyeMat = new THREE.MeshBasicMaterial({ color: 0xfef08a });
+        [-0.075, 0.075].forEach(ex => {
+          const eye = new THREE.Mesh(new THREE.SphereGeometry(0.025, 8, 8), enemyEyeMat);
+          eye.position.set(ex, 0.035, 0.215);
+          enemyHeadGroup.add(eye);
+        });
+
+        // Victorian Handlebar Mustache
+        [-0.065, 0.065].forEach((mx, idx) => {
+          const stache = new THREE.Mesh(new THREE.BoxGeometry(0.11, 0.035, 0.04), hairMat);
+          stache.position.set(mx, -0.075, 0.22);
+          stache.rotation.z = idx === 0 ? 0.2 : -0.2;
+          enemyHeadGroup.add(stache);
+        });
+
+        // Chin Beard
+        const beard = new THREE.Mesh(new THREE.BoxGeometry(0.11, 0.07, 0.05), hairMat);
+        beard.position.set(0, -0.17, 0.18);
+        enemyHeadGroup.add(beard);
+
+        // Cheek Battle Scar
+        const scar = new THREE.Mesh(
+          new THREE.BoxGeometry(0.016, 0.11, 0.015),
+          new THREE.MeshBasicMaterial({ color: 0x991b1b })
+        );
+        scar.position.set(0.12, -0.02, 0.205);
+        scar.rotation.z = -0.35;
+        enemyHeadGroup.add(scar);
+
+        // Peaked City Watch Helmet + Brass Badge
+        const helmet = new THREE.Mesh(new THREE.CylinderGeometry(0.22, 0.27, 0.24, 14), armorMat);
+        helmet.position.set(0, 0.18, -0.01);
+        enemyHeadGroup.add(helmet);
+        const visor = new THREE.Mesh(new THREE.BoxGeometry(0.32, 0.035, 0.18), armorMat);
+        visor.position.set(0, 0.11, 0.18);
+        visor.rotation.x = 0.2;
+        enemyHeadGroup.add(visor);
+        const badge = new THREE.Mesh(new THREE.OctahedronGeometry(0.055, 0), trimMat);
+        badge.position.set(0, 0.19, 0.25);
+        enemyHeadGroup.add(badge);
+
+      } else if (tier === 'OUTSIDER') {
+        // VOID ARCHON: Porcelain assassin mask, sharp nose ridge, dark eye sockets, glowing cyan Void forehead sigil, metallic jawplate & crown spikes
+        const maskMat = new THREE.MeshStandardMaterial({ color: 0xe2e8f0, roughness: 0.22, metalness: 0.25 });
+        const darkMat = new THREE.MeshStandardMaterial({ color: 0x090d16, roughness: 0.8 });
+        const head = new THREE.Mesh(new THREE.SphereGeometry(0.24, 16, 16), maskMat);
+        head.scale.set(0.9, 1.12, 0.95);
+        enemyHeadGroup.add(head);
+
+        // Dark Hollow Eye Sockets + Glowing Cyan Pupils
+        enemyEyeMat = new THREE.MeshBasicMaterial({ color: 0x38bdf8 });
+        [-0.08, 0.08].forEach(ex => {
+          const sock = new THREE.Mesh(new THREE.SphereGeometry(0.055, 10, 10), darkMat);
+          sock.position.set(ex, 0.04, 0.195);
+          sock.scale.set(1.15, 0.72, 0.5);
+          enemyHeadGroup.add(sock);
+          const pupil = new THREE.Mesh(new THREE.SphereGeometry(0.024, 8, 8), enemyEyeMat);
+          pupil.position.set(ex, 0.04, 0.225);
+          enemyHeadGroup.add(pupil);
+        });
+
+        // Sharp Porcelain Nose Ridge
+        const ridge = new THREE.Mesh(new THREE.BoxGeometry(0.032, 0.13, 0.05), maskMat);
+        ridge.position.set(0, -0.01, 0.235);
+        enemyHeadGroup.add(ridge);
+
+        // Glowing Cyan Void Forehead Sigil
+        const sigil = new THREE.Mesh(new THREE.OctahedronGeometry(0.048, 0), enemyEyeMat);
+        sigil.position.set(0, 0.145, 0.215);
+        sigil.scale.set(0.75, 1.25, 0.45);
+        enemyHeadGroup.add(sigil);
+
+        // Metallic Jawplate
+        const jaw = new THREE.Mesh(new THREE.BoxGeometry(0.24, 0.11, 0.14), armorMat);
+        jaw.position.set(0, -0.14, 0.16);
+        enemyHeadGroup.add(jaw);
+
+        // Crown Spikes
+        for (let s = -2; s <= 2; s++) {
+          const spike = new THREE.Mesh(new THREE.ConeGeometry(0.028, 0.17, 5), trimMat);
+          spike.position.set(s * 0.075, 0.27 - Math.abs(s) * 0.02, 0.08);
+          spike.rotation.z = -s * 0.16;
+          enemyHeadGroup.add(spike);
+        }
+
+      } else {
+        // THE WHALER: Hooded Dunwall gasmask, brass-rimmed glowing goggles, respirator snout & dual side canisters
+        const hoodMat = new THREE.MeshStandardMaterial({ color: 0x1e222b, roughness: 0.78 });
+        const maskLeather = new THREE.MeshStandardMaterial({ color: 0x38322e, roughness: 0.58 });
+        const head = new THREE.Mesh(new THREE.SphereGeometry(0.26, 16, 16), hoodMat);
+        head.scale.set(1.02, 1.08, 1.05);
+        enemyHeadGroup.add(head);
+
+        const facePlate = new THREE.Mesh(new THREE.CylinderGeometry(0.18, 0.16, 0.28, 12), maskLeather);
+        facePlate.position.set(0, -0.02, 0.1);
+        enemyHeadGroup.add(facePlate);
+
+        // Brass-Rimmed Glowing Goggles
+        enemyEyeMat = new THREE.MeshBasicMaterial({ color: 0xffb84d });
+        [-0.085, 0.085].forEach(ex => {
+          const rim = new THREE.Mesh(new THREE.CylinderGeometry(0.062, 0.062, 0.05, 12), trimMat);
+          rim.rotation.x = Math.PI / 2;
+          rim.position.set(ex, 0.055, 0.22);
+          enemyHeadGroup.add(rim);
+          const lens = new THREE.Mesh(new THREE.CylinderGeometry(0.048, 0.048, 0.056, 12), enemyEyeMat);
+          lens.rotation.x = Math.PI / 2;
+          lens.position.set(ex, 0.055, 0.225);
+          enemyHeadGroup.add(lens);
+        });
+
+        // Central Respirator Snout
+        const snout = new THREE.Mesh(new THREE.CylinderGeometry(0.052, 0.072, 0.13, 10), armorMat);
+        snout.rotation.x = Math.PI * 0.42;
+        snout.position.set(0, -0.08, 0.26);
+        enemyHeadGroup.add(snout);
+
+        // Dual Side Intake Canisters
+        [-0.14, 0.14].forEach(cx => {
+          const can = new THREE.Mesh(new THREE.CylinderGeometry(0.044, 0.044, 0.12, 10), trimMat);
+          can.rotation.z = Math.PI * 0.35 * Math.sign(cx);
+          can.position.set(cx, -0.1, 0.21);
+          enemyHeadGroup.add(can);
+        });
+      }
+
+      // RIGHT ARM + WHALER SWORD (Flashes bright Amber when Attack Telegraphing / Parryable!)
+      enemyRightArm = new THREE.Group();
+      enemyRightArm.position.set(0.46, 1.48, 0.1);
+      enemyGroup.add(enemyRightArm);
+
+      const armMeshR = new THREE.Mesh(new THREE.CylinderGeometry(0.085, 0.075, 0.62, 8), coatMat);
+      armMeshR.position.set(0, -0.24, 0.12);
+      armMeshR.rotation.x = -0.5;
+      enemyRightArm.add(armMeshR);
+
+      enemyBladeMat = new THREE.MeshStandardMaterial({
+        color: 0xdce6f2,
+        emissive: 0x000000,
+        emissiveIntensity: 0,
+        roughness: 0.18,
+        metalness: 0.92
+      });
+      const eBlade = new THREE.Mesh(new THREE.BoxGeometry(0.045, 1.25, 0.11), enemyBladeMat);
+      eBlade.position.set(0, -0.15, 0.72);
+      eBlade.rotation.x = Math.PI * 0.42;
+      enemyRightArm.add(eBlade);
+
+      // LEFT ARM (Guarding / Void Gesture)
+      enemyLeftArm = new THREE.Group();
+      enemyLeftArm.position.set(-0.46, 1.48, 0.1);
+      enemyGroup.add(enemyLeftArm);
+      const armMeshL = new THREE.Mesh(new THREE.CylinderGeometry(0.085, 0.075, 0.6, 8), coatMat);
+      armMeshL.position.set(0, -0.24, 0.15);
+      armMeshL.rotation.x = -0.6;
+      enemyLeftArm.add(armMeshL);
+    }
+
+    buildEnemyModel('WHALER');
+
+    /* =========================================================================
+       6. SPARKS, TRACERS & SHOCKWAVE VFX SYSTEM
+       ========================================================================= */
+    const sparks = [];
+    const tracers = [];
+    const rings = [];
+
+    function spawnSparks(pos, colorHex, count = 16, speed = 5.5) {
+      const geo = new THREE.BoxGeometry(0.07, 0.07, 0.07);
+      const mat = new THREE.MeshBasicMaterial({ color: colorHex });
+      for (let i = 0; i < count; i++) {
+        const m = new THREE.Mesh(geo, mat);
+        m.position.copy(pos);
+        const vel = new THREE.Vector3(
+          (Math.random() - 0.5) * speed,
+          Math.random() * speed * 0.8 + 1.0,
+          (Math.random() - 0.5) * speed
+        );
+        scene.add(m);
+        sparks.push({ mesh: m, vel, life: 0.45 + Math.random() * 0.25 });
+      }
+    }
+
+    function spawnTracer(startPos, endPos, colorHex = 0xffd27d) {
+      const pts = [startPos.clone(), endPos.clone()];
+      const geo = new THREE.BufferGeometry().setFromPoints(pts);
+      const mat = new THREE.LineBasicMaterial({ color: colorHex, transparent: true, opacity: 0.95 });
+      const line = new THREE.Line(geo, mat);
+      scene.add(line);
+      tracers.push({ line, mat, life: 0.16 });
+    }
+
+    function spawnShockwave(pos, colorHex = 0xa855f7, maxScale = 10) {
+      const geo = new THREE.RingGeometry(0.5, 0.9, 32);
+      const mat = new THREE.MeshBasicMaterial({ color: colorHex, side: THREE.DoubleSide, transparent: true, opacity: 0.9 });
+      const mesh = new THREE.Mesh(geo, mat);
+      mesh.rotation.x = -Math.PI / 2;
+      mesh.position.set(pos.x, 0.18, pos.z);
+      scene.add(mesh);
+      rings.push({ mesh, mat, scale: 1, maxScale, life: 0.42 });
+    }
+
+    function triggerScreenFlash(rgba, duration = 160) {
+      const el = document.getElementById('screen-flash');
+      el.style.background = rgba;
+      el.style.opacity = '1';
+      setTimeout(() => { el.style.opacity = '0'; }, duration);
+    }
+
+    let calloutTimeout = null;
+    function showCallout(title, sub, titleClass = 'text-amber-200') {
+      const box = document.getElementById('hud-callout');
+      const tEl = document.getElementById('callout-title');
+      const sEl = document.getElementById('callout-sub');
+      tEl.textContent = title;
+      tEl.className = `font-serif-title font-bold text-sm tracking-wider ${titleClass}`;
+      sEl.textContent = sub || '';
+      box.style.opacity = '1';
+      if (calloutTimeout) clearTimeout(calloutTimeout);
+      calloutTimeout = setTimeout(() => { box.style.opacity = '0'; }, 2100);
+    }
+
+    /* =========================================================================
+       7. GAME, PLAYER & ENEMY STATE
+       ========================================================================= */
+    const E_POWERS = {
+      BLINK: { name: 'BLINK STRIKE', cost: 28, cd: 3.4 },
+      PULL:  { name: 'FAR REACH',    cost: 26, cd: 4.0 },
+      TIME:  { name: 'BEND TIME',    cost: 38, cd: 7.5 }
+    };
+    const Q_POWERS = {
+      TEMPEST: { name: 'VOID TEMPEST' },
+      SWARM:   { name: 'VOID SWARM' },
+      SHADOW:  { name: 'SHADOW WALK' }
+    };
+    const TIER_CONFIG = {
+      GUARD:    { name: 'CITY WATCH OFFICER', hp: 200, dmg: 14, speed: 4.2, windup: 0.56 },
+      WHALER:   { name: 'THE WHALER',         hp: 250, dmg: 18, speed: 5.0, windup: 0.46 },
+      OUTSIDER: { name: 'VOID ARCHON',        hp: 300, dmg: 22, speed: 5.8, windup: 0.40 }
+    };
+
+    const game = {
+      running: false,
+      over: false,
+      persistMemory: true,
+      thirdPerson: false,
+      lockedOn: false,
+      pointerLockBlocked: false,
+      pointerLockTime: 0,
+      wasPointerLocked: false,
+      lastMouseX: null,
+      lastMouseY: null,
+      mouseEdgeTurn: 0,
+      hitstop: 0,
+      shake: 0,
+      fovKick: 0,
+      bendTimeTimer: 0,
+      swarmTimer: 0,
+      swarmTick: 0,
+      stats: { parries: 0, unpredicted: 0 }
+    };
+
+    const player = {
+      pos: new THREE.Vector3(0, 0, 8.5),
+      vel: new THREE.Vector3(),
+      airBoost: new THREE.Vector3(),
+      yaw: 0,
+      pitch: 0,
+      grounded: true,
+      jumpsRemaining: 2,
+      hp: 120, maxHp: 120,
+      mana: 100, maxMana: 100,
+      ult: 0,
+      blocking: false,
+      blockStartTime: 0,
+      comboStep: 0,
+      lastAttackTime: 0,
+      attackCooldown: 0,
+      swingAnim: 0,
+      swingType: 0,
+      pistolRecoil: 0,
+      ammo: 6, maxAmmo: 6,
+      reloading: false,
+      reloadTimer: 0,
+      fireCooldown: 0,
+      ePower: 'BLINK',
+      qPower: 'TEMPEST',
+      eCooldown: 0,
+      stepTimer: 0,
+      bobPhase: 0
+    };
+
+    const enemy = {
+      pos: new THREE.Vector3(0, 0, -5.5),
+      vel: new THREE.Vector3(),
+      yaw: 0,
+      hp: 250, maxHp: 250,
+      posture: 0,
+      state: 'STALK', // STALK, WINDUP, STRIKE, RETREAT, STAGGER, DODGE, PARRY_GUARD, PARRY_COUNTER
+      attackType: 'SLASH_ACROSS', // UPSIDE_DOWN, SLASH_ACROSS, THRUST
+      stateTimer: 0,
+      stateDuration: 0.5,
+      attackCooldown: 1.3,
+      dodgeCooldown: 0,
+      parryCooldown: 0,
+      dodgeDir: new THREE.Vector3(),
+      dodgeSign: 1,
+      comboFollowup: false,
+      strafeDir: 1,
+      strafeSwapTimer: 2.0,
+      hasHitThisSwing: false
+    };
+
+    // Strict NPC spacing constants so enemy NEVER gets too close to the camera
+    const MIN_ENEMY_DIST = 3.1;
+    const IDEAL_MIN_DIST = 3.7;
+    const IDEAL_MAX_DIST = 5.1;
+
+    /* =========================================================================
+       8. PLAYER COMBAT: SWORD, PISTOL & VOID POWERS
+       ========================================================================= */
+    function addUlt(amount) {
+      player.ult = Math.min(100, player.ult + amount);
+    }
+
+    function triggerEnemyDodge(calloutSub = 'Sidestepped your strike!') {
+      const toPlayer = player.pos.clone().sub(enemy.pos).setY(0).normalize();
+      const rightOfEnemy = new THREE.Vector3(-toPlayer.z, 0, toPlayer.x);
+      // Dodge away from the player's learned strafe side (or random)
+      const sign = Math.abs(ai.strafeBias) > 0.12 ? -Math.sign(ai.strafeBias) : (Math.random() < 0.5 ? -1 : 1);
+      enemy.dodgeSign = sign;
+      enemy.dodgeDir.copy(rightOfEnemy).multiplyScalar(sign).addScaledVector(toPlayer, -0.35).normalize();
+      enemy.state = 'DODGE';
+      enemy.stateTimer = 0.34;
+      enemy.stateDuration = 0.34;
+      enemy.dodgeCooldown = ai.tier === 'OUTSIDER' ? 2.1 : ai.tier === 'WHALER' ? 2.8 : 3.6;
+
+      const startPos = enemy.pos.clone().add(new THREE.Vector3(0, 1.25, 0));
+      const ghostEnd = startPos.clone().addScaledVector(enemy.dodgeDir, 3.2);
+      spawnTracer(startPos, ghostEnd, 0x38bdf8);
+      spawnSparks(startPos, 0x38bdf8, 14, 5.0);
+      audio.playSlash(1.55);
+      showCallout('ENEMY DODGED!', calloutSub, 'text-sky-300');
+    }
+
+    function triggerEnemyParry(calloutSub = 'Steel deflected! Prepare to parry riposte!') {
+      const hitPos = enemy.pos.clone().add(new THREE.Vector3(0, 1.4, 0));
+      audio.playParry(true);
+      spawnSparks(hitPos, 0xfbbf24, 26, 7.5);
+      game.hitstop = 0.065;
+      game.shake = Math.max(game.shake, 0.12);
+      player.attackCooldown = Math.max(player.attackCooldown, 0.48);
+
+      // Push player slightly back on clash
+      const pushBack = player.pos.clone().sub(enemy.pos).setY(0).normalize();
+      player.pos.addScaledVector(pushBack, 1.15);
+      clampToArena(player.pos);
+
+      enemy.state = 'PARRY_COUNTER';
+      enemy.stateTimer = 0.36;
+      enemy.stateDuration = 0.36;
+      enemy.parryCooldown = ai.tier === 'OUTSIDER' ? 3.2 : ai.tier === 'WHALER' ? 4.2 : 5.2;
+      showCallout('ENEMY PARRIED!', calloutSub, 'text-rose-300');
+    }
+
+    function dealDamageToEnemy(rawDmg, actionType, postureDmg = 18, canCounter = true) {
+      const evalRes = ai.evaluateAndLearn(actionType);
+      const isMelee = ['SLASH', 'COMBO', 'AIR_SLASH', 'BLINK_E'].includes(actionType);
+
+      // 1. If enemy is mid-dodge, basic attacks whiff cleanly past them
+      if (canCounter && enemy.state === 'DODGE') {
+        audio.playSlash(1.4);
+        showCallout('MISSED — ENEMY EVADED!', 'Wait for their dodge recovery', 'text-sky-300');
+        updateHUD();
+        return false;
+      }
+
+      // 2. If enemy is holding an active PARRY_GUARD stance
+      if (canCounter && enemy.state === 'PARRY_GUARD') {
+        if (isMelee) {
+          triggerEnemyParry('Struck into active Parry Stance! Shoot [F] or use powers to break!');
+          updateHUD();
+          return false;
+        } else if (actionType === 'PISTOL' || actionType === 'PULL_E') {
+          // Ranged pistol or Far Reach shatters their parry guard!
+          enemy.state = 'STALK';
+          postureDmg += 22;
+          showCallout('PARRY GUARD BROKEN!', 'Ranged disruption shattered their stance!', 'text-emerald-300');
+        }
+      }
+
+      // 3. Adaptive AI Pattern Counters (Dodge or Parry!)
+      if (canCounter && evalRes.countered && enemy.state !== 'STAGGER') {
+        const hitPos = enemy.pos.clone().add(new THREE.Vector3(0, 1.4, 0));
+
+        if (actionType === 'PISTOL') {
+          if (enemy.dodgeCooldown <= 0 && Math.random() < 0.55) {
+            triggerEnemyDodge(`AI predicted PISTOL • ${evalRes.reason}`);
+          } else {
+            audio.playParry(false);
+            spawnSparks(hitPos, 0xffb84d, 22, 6.5);
+            game.hitstop = 0.06;
+            showCallout('BULLET DEFLECTED!', `AI predicted PISTOL • ${evalRes.reason}`, 'text-rose-300');
+            spawnTracer(hitPos, player.pos.clone().add(new THREE.Vector3(0.4, 1.5, 0)), 0xff5252);
+          }
+        } else if (actionType === 'AIR_SLASH') {
+          if (enemy.parryCooldown <= 0 && Math.random() < 0.55) {
+            triggerEnemyParry(`Anti-Air Parry! AI read your plunge`);
+          } else {
+            triggerEnemyDodge(`Evaded Aerial Plunge • ${evalRes.reason}`);
+          }
+        } else if (isMelee) {
+          if (enemy.parryCooldown <= 0 && Math.random() < 0.58) {
+            triggerEnemyParry(`AI adapted to ${actionType.replace('_', ' ')} • Riposte incoming!`);
+          } else if (enemy.dodgeCooldown <= 0) {
+            triggerEnemyDodge(`AI predicted ${actionType.replace('_', ' ')} • Mix up your strikes!`);
+          } else {
+            triggerEnemyParry(`Pattern adapted! Deflected ${actionType.replace('_', ' ')}`);
+          }
+        } else {
+          triggerEnemyDodge(`AI anticipated ${actionType.replace('_', ' ')}!`);
+        }
+        updateHUD();
+        return false;
+      }
+
+      // 4. Reactive tactical Dodge when enemy is alert in STALK state (keeps duels dynamic)
+      const reactiveDodgeChance = ai.tier === 'OUTSIDER' ? 0.22 : ai.tier === 'WHALER' ? 0.15 : 0.09;
+      if (canCounter && enemy.state === 'STALK' && enemy.dodgeCooldown <= 0 && Math.random() < reactiveDodgeChance) {
+        triggerEnemyDodge('Reactive shadow-step!');
+        updateHUD();
+        return false;
+      }
+
+      // Clean Hit! Reward unpredictability with +35% bonus DMG
+      const unpredicted = !evalRes.matched && ai.history.length >= 3;
+      const finalDmg = Math.round(rawDmg * (unpredicted ? 1.35 : 1.0));
+      enemy.hp = Math.max(0, enemy.hp - finalDmg);
+      enemy.posture = Math.min(100, enemy.posture + postureDmg);
+      addUlt(unpredicted ? 16 : 11);
+
+      if (unpredicted) {
+        game.stats.unpredicted++;
+        showCallout(`UNPREDICTED STRIKE! -${finalDmg}`, '+35% DMG • Outsmarted AI Prediction', 'text-emerald-300');
+      }
+
+      audio.playHit(finalDmg >= 28);
+      game.hitstop = finalDmg >= 28 ? 0.055 : 0.03;
+      game.shake = Math.max(game.shake, finalDmg >= 28 ? 0.16 : 0.08);
+      spawnSparks(enemy.pos.clone().add(new THREE.Vector3(0, 1.35, 0)), unpredicted ? 0x34d399 : 0x38bdf8, 18, 6);
+
+      // Check Stagger
+      if (enemy.posture >= 100 && enemy.state !== 'STAGGER') {
+        enemy.posture = 0;
+        enemy.state = 'STAGGER';
+        enemy.stateTimer = 2.2;
+        showCallout('ENEMY STAGGERED!', 'Press LMB for Heavy Riposte!', 'text-amber-300');
+      }
+
+      if (enemy.hp <= 0) {
+        endDuel(true);
+      }
+      updateHUD();
+      return true;
+    }
+
+    function performPlayerAttack() {
+      if (player.attackCooldown > 0 || !game.running || game.over) return;
+      const now = performance.now();
+      player.blocking = false;
+
+      const isAir = !player.grounded;
+      const isRiposte = (enemy.state === 'STAGGER');
+
+      if (isAir) {
+        player.comboStep = 0;
+        player.swingType = 3;
+        player.attackCooldown = 0.44;
+      } else {
+        if (now - player.lastAttackTime < 900) {
+          player.comboStep = (player.comboStep + 1) % 3;
+        } else {
+          player.comboStep = 0;
+        }
+        player.swingType = player.comboStep;
+        player.attackCooldown = player.comboStep === 2 ? 0.46 : 0.32;
+      }
+
+      player.lastAttackTime = now;
+      player.swingAnim = 1.0;
+      audio.playSlash(isAir ? 0.85 : 1.0 + player.comboStep * 0.12);
+
+      // Check Melee Range & Facing Cone
+      const toEnemy = enemy.pos.clone().sub(player.pos);
+      const horizDist = Math.hypot(toEnemy.x, toEnemy.z);
+      const fwd = new THREE.Vector3(-Math.sin(player.yaw), 0, -Math.cos(player.yaw));
+      const dirFlat = new THREE.Vector3(toEnemy.x, 0, toEnemy.z).normalize();
+      const dot = fwd.dot(dirFlat);
+
+      const reach = isAir ? 5.6 : 4.8;
+      if (horizDist <= reach && (dot > 0.35 || game.lockedOn)) {
+        if (isRiposte) {
+          dealDamageToEnemy(44, 'COUNTER', 0, false);
+          enemy.state = 'RETREAT';
+          enemy.stateTimer = 0.7;
+          showCallout('BRUTAL RIPOSTE! -44', 'Staggered enemy punished', 'text-amber-300');
+        } else if (isAir) {
+          dealDamageToEnemy(30, 'AIR_SLASH', 32, true);
+        } else if (player.comboStep === 2) {
+          dealDamageToEnemy(26, 'COMBO', 28, true);
+        } else {
+          dealDamageToEnemy(17, 'SLASH', 16, true);
+        }
+      }
+    }
+
+    function firePistol() {
+      if (!game.running || game.over || player.reloading || player.fireCooldown > 0) return;
+      if (player.ammo <= 0) {
+        audio.playClick();
+        startReload();
+        return;
+      }
+      player.ammo--;
+      player.fireCooldown = 0.36;
+      player.pistolRecoil = 1.0;
+      muzzleFlashLight.intensity = 6.0;
+      game.shake = Math.max(game.shake, 0.1);
+      audio.playGunshot();
+
+      // Compute aim ray from camera
+      const origin = new THREE.Vector3();
+      leftHandPivot.getWorldPosition(origin);
+      const aimDir = new THREE.Vector3(0, 0, -1).applyQuaternion(camera.quaternion).normalize();
+
+      // Slight aim-assist when locked-on
+      const enemyCenter = enemy.pos.clone().add(new THREE.Vector3(0, 1.35, 0));
+      let hitEnemy = false;
+      let hitPoint = origin.clone().addScaledVector(aimDir, 28);
+
+      if (game.lockedOn) {
+        hitEnemy = true;
+        hitPoint.copy(enemyCenter);
+      } else {
+        const toE = enemyCenter.clone().sub(camera.position);
+        const proj = toE.dot(aimDir);
+        if (proj > 0 && proj < 32) {
+          const closest = camera.position.clone().addScaledVector(aimDir, proj);
+          if (closest.distanceTo(enemyCenter) < 1.15) {
+            hitEnemy = true;
+            hitPoint.copy(closest);
+          }
+        }
+      }
+
+      spawnTracer(origin, hitPoint, 0xffd27d);
+
+      if (hitEnemy) {
+        dealDamageToEnemy(22, 'PISTOL', 20, true);
+      } else {
+        spawnSparks(hitPoint, 0xffd27d, 8, 3);
+      }
+
+      if (player.ammo === 0) {
+        setTimeout(() => { if (!player.reloading) startReload(); }, 250);
+      }
+      updateHUD();
+    }
+
+    function startReload() {
+      if (player.reloading || player.ammo === player.maxAmmo) return;
+      player.reloading = true;
+      player.reloadTimer = 1.25;
+      audio.playClick();
+      showCallout('RELOADING PISTOL...', 'Whale-oil chamber cycling', 'text-amber-200');
+      updateHUD();
+    }
+
+    function useSpecialPowerE() {
+      if (!game.running || game.over) return;
+      const cfg = E_POWERS[player.ePower];
+      if (player.eCooldown > 0) return;
+      if (player.mana < cfg.cost) {
+        showCallout('LOW VOID MANA', 'Wait for Void Mana to regenerate', 'text-sky-300');
+        return;
+      }
+      player.mana -= cfg.cost;
+      player.eCooldown = cfg.cd;
+      audio.playVoidPower(player.ePower === 'TIME');
+
+      const fwd = new THREE.Vector3(-Math.sin(player.yaw), 0, -Math.cos(player.yaw)).normalize();
+
+      if (player.ePower === 'BLINK') {
+        // Teleport forward (stopping safely outside MIN_ENEMY_DIST so we never clip into enemy)
+        const target = player.pos.clone().addScaledVector(fwd, 7.5);
+        clampToArena(target);
+        const toE = enemy.pos.clone().sub(target).setY(0);
+        if (toE.length() < MIN_ENEMY_DIST + 0.4) {
+          const away = target.clone().sub(enemy.pos).setY(0).normalize();
+          target.copy(enemy.pos).addScaledVector(away, MIN_ENEMY_DIST + 0.5);
+          clampToArena(target);
+        }
+        spawnTracer(player.pos.clone().add(new THREE.Vector3(0, 1.2, 0)), target.clone().add(new THREE.Vector3(0, 1.2, 0)), 0x38bdf8);
+        player.pos.copy(target);
+        player.swingAnim = 1.0;
+        game.fovKick = 12;
+        triggerScreenFlash('rgba(56, 189, 248, 0.25)', 150);
+
+        if (player.pos.distanceTo(enemy.pos) < 5.5) {
+          dealDamageToEnemy(28, 'BLINK_E', 26, true);
+        } else {
+          showCallout('BLINK!', 'Repositioned through the Void', 'text-sky-300');
+        }
+
+      } else if (player.ePower === 'PULL') {
+        // Far Reach: Void tendril pulls enemy toward safe dueling range & staggers
+        const pHand = player.pos.clone().add(new THREE.Vector3(0, 1.35, 0));
+        const eMid = enemy.pos.clone().add(new THREE.Vector3(0, 1.35, 0));
+        spawnTracer(pHand, eMid, 0x818cf8);
+        triggerScreenFlash('rgba(129, 140, 248, 0.22)', 160);
+
+        const dirToP = player.pos.clone().sub(enemy.pos).setY(0);
+        const dist = dirToP.length();
+        if (dist > IDEAL_MIN_DIST + 0.4) {
+          dirToP.normalize();
+          const pullAmt = Math.min(5.5, dist - (IDEAL_MIN_DIST + 0.2));
+          enemy.pos.addScaledVector(dirToP, pullAmt);
+          clampToArena(enemy.pos);
+        }
+        dealDamageToEnemy(20, 'PULL_E', 38, true);
+        showCallout('FAR REACH!', 'Void tendril yanked opponent off-balance', 'text-indigo-300');
+
+      } else if (player.ePower === 'TIME') {
+        // Bend Time: Slow enemy & rain to 22% speed for 4.5s
+        game.bendTimeTimer = 4.5;
+        triggerScreenFlash('rgba(56, 189, 248, 0.28)', 260);
+        spawnShockwave(player.pos, 0x38bdf8, 12);
+        ai.evaluateAndLearn('TIME_E');
+        showCallout('BEND TIME!', 'Enemy slowed to 22% speed for 4.5s', 'text-cyan-300');
+      }
+      updateHUD();
+    }
+
+    function useUltimatePowerQ() {
+      if (!game.running || game.over) return;
+      if (player.ult < 100) {
+        showCallout('VOID SURGE CHARGING', `${Math.round(player.ult)}% / 100% — Land strikes or parries!`, 'text-violet-300');
+        return;
+      }
+      player.ult = 0;
+      audio.playVoidPower(true);
+      ai.scrambleMemory(); // All Ultimates scramble enemy AI memory!
+      game.shake = 0.28;
+      game.fovKick = 14;
+      triggerScreenFlash('rgba(168, 85, 247, 0.35)', 260);
+
+      if (player.qPower === 'TEMPEST') {
+        spawnShockwave(player.pos, 0xc084fc, 14);
+        const away = enemy.pos.clone().sub(player.pos).setY(0).normalize();
+        enemy.pos.addScaledVector(away, 5.2);
+        clampToArena(enemy.pos);
+        enemy.state = 'STAGGER';
+        enemy.stateTimer = 1.9;
+        dealDamageToEnemy(52, 'ULT_Q', 100, false);
+        showCallout('VOID TEMPEST!', 'Guard shattered & AI memory scrambled!', 'text-fuchsia-300');
+
+      } else if (player.qPower === 'SWARM') {
+        game.swarmTimer = 5.0;
+        game.swarmTick = 0.1;
+        spawnShockwave(enemy.pos, 0xa855f7, 8);
+        dealDamageToEnemy(24, 'ULT_Q', 35, false);
+        showCallout('VOID SWARM!', 'Devouring Void bolts unleashed + AI scrambled!', 'text-fuchsia-300');
+
+      } else if (player.qPower === 'SHADOW') {
+        // Teleport safely behind enemy at 3.5m distance and deliver massive Void backstab
+        const eBack = new THREE.Vector3(-Math.sin(enemy.yaw), 0, -Math.cos(enemy.yaw)).normalize();
+        const dest = enemy.pos.clone().addScaledVector(eBack, 3.5);
+        clampToArena(dest);
+        spawnTracer(player.pos.clone().add(new THREE.Vector3(0, 1.3, 0)), dest.clone().add(new THREE.Vector3(0, 1.3, 0)), 0xd946ef);
+        player.pos.copy(dest);
+        // Face the enemy
+        const look = enemy.pos.clone().sub(player.pos);
+        player.yaw = Math.atan2(-look.x, -look.z);
+        player.swingAnim = 1.0;
+        dealDamageToEnemy(60, 'ULT_Q', 80, false);
+        showCallout('SHADOW WALK!', 'Backstab strike & AI memory scrambled!', 'text-fuchsia-300');
+      }
+      updateHUD();
+    }
+
+    /* =========================================================================
+       9. ENEMY AI MOVEMENT, SAFE SPACING, ATTACK PATTERNS, DODGE & PARRY
+       ========================================================================= */
+    const ENEMY_ATTACKS = {
+      UPSIDE_DOWN:  { label: 'UPSIDE-DOWN STRIKE', windupMult: 1.28, strikeDur: 0.28, dmgMult: 1.38, reach: 5.5, glow: 0xff3b30, parryPosture: 60 },
+      SLASH_ACROSS: { label: 'SLASH ACROSS',       windupMult: 1.00, strikeDur: 0.25, dmgMult: 1.00, reach: 5.6, glow: 0xff9f1c, parryPosture: 45 },
+      THRUST:       { label: 'PIERCING THRUST',    windupMult: 0.84, strikeDur: 0.22, dmgMult: 1.12, reach: 6.2, glow: 0x38bdf8, parryPosture: 50 }
+    };
+
+    function startEnemyAttack(dist, forcedType = null) {
+      const cfg = TIER_CONFIG[ai.tier];
+      let chosen = forcedType;
+      if (!chosen) {
+        const r = Math.random();
+        if (dist > 4.9) {
+          // Prefer Piercing Thrust at longer gap-closing range
+          chosen = r < 0.58 ? 'THRUST' : r < 0.82 ? 'UPSIDE_DOWN' : 'SLASH_ACROSS';
+        } else {
+          // Balanced mix of all 3 patterns in close/mid range
+          chosen = r < 0.34 ? 'UPSIDE_DOWN' : r < 0.68 ? 'SLASH_ACROSS' : 'THRUST';
+        }
+      }
+      const atk = ENEMY_ATTACKS[chosen];
+      enemy.attackType = chosen;
+      enemy.state = 'WINDUP';
+      enemy.stateDuration = cfg.windup * atk.windupMult;
+      enemy.stateTimer = enemy.stateDuration;
+      enemy.hasHitThisSwing = false;
+
+      // Higher-tier enemies can occasionally chain a 2-hit follow-up combo
+      const comboChance = ai.tier === 'OUTSIDER' ? 0.42 : ai.tier === 'WHALER' ? 0.26 : 0.12;
+      enemy.comboFollowup = !forcedType && Math.random() < comboChance;
+
+      showCallout(`INCOMING: ${atk.label}!`, 'Time [CTRL] to Parry or sidestep!', chosen === 'UPSIDE_DOWN' ? 'text-rose-300' : chosen === 'THRUST' ? 'text-sky-300' : 'text-amber-300');
+    }
+
+    function clampToArena(vec) {
+      const r = Math.hypot(vec.x, vec.z);
+      if (r > ARENA_RADIUS - 1.2) {
+        const s = (ARENA_RADIUS - 1.2) / r;
+        vec.x *= s;
+        vec.z *= s;
+      }
+    }
+
+    function updateEnemy(dt) {
+      const cfg = TIER_CONFIG[ai.tier];
+      const slowFactor = game.bendTimeTimer > 0 ? 0.22 : 1.0;
+      const edt = dt * slowFactor;
+
+      const toPlayer = player.pos.clone().sub(enemy.pos);
+      const dist = Math.hypot(toPlayer.x, toPlayer.z);
+      const dirToPlayer = new THREE.Vector3(toPlayer.x, 0, toPlayer.z).normalize();
+      const rightOfEnemy = new THREE.Vector3(-dirToPlayer.z, 0, dirToPlayer.x);
+
+      // Smoothly face player
+      const targetYaw = Math.atan2(toPlayer.x, toPlayer.z);
+      let dyaw = targetYaw - enemy.yaw;
+      while (dyaw > Math.PI) dyaw -= Math.PI * 2;
+      while (dyaw < -Math.PI) dyaw += Math.PI * 2;
+      enemy.yaw += dyaw * Math.min(1, edt * 8.5);
+      enemyGroup.rotation.y = enemy.yaw;
+
+      // Cooldowns
+      enemy.attackCooldown = Math.max(0, enemy.attackCooldown - edt);
+      enemy.dodgeCooldown = Math.max(0, enemy.dodgeCooldown - edt);
+      enemy.parryCooldown = Math.max(0, enemy.parryCooldown - edt);
+      enemy.strafeSwapTimer -= edt;
+      if (enemy.strafeSwapTimer <= 0) {
+        enemy.strafeDir = Math.abs(ai.strafeBias) > 0.15 ? -Math.sign(ai.strafeBias) : (Math.random() < 0.5 ? -1 : 1);
+        enemy.strafeSwapTimer = 1.6 + Math.random() * 1.4;
+      }
+
+      // Default sword glow reset (overridden in WINDUP / PARRY states)
+      if (!['WINDUP', 'PARRY_GUARD', 'PARRY_COUNTER'].includes(enemy.state)) {
+        enemyBladeMat.emissive.setHex(0x000000);
+        enemyBladeMat.emissiveIntensity = 0;
+      }
+
+      // Smoothly restore arm position and torso lean unless overridden below
+      let targetTiltX = 0;
+      let targetTiltZ = 0;
+      let targetArmPosZ = 0.1;
+
+      // State Machine
+      if (enemy.state === 'STAGGER') {
+        enemy.stateTimer -= edt;
+        enemyRightArm.rotation.set(0.6, 0, 0.2);
+        enemyLeftArm.rotation.set(0.5, 0, -0.2);
+        targetTiltX = -0.22;
+        if (enemy.stateTimer <= 0) {
+          enemy.state = 'RETREAT';
+          enemy.stateTimer = 0.65;
+        }
+
+      } else if (enemy.state === 'DODGE') {
+        enemy.stateTimer -= edt;
+        const speedDash = cfg.speed * 2.45;
+        enemy.pos.addScaledVector(enemy.dodgeDir, speedDash * edt);
+        targetTiltZ = -enemy.dodgeSign * 0.34;
+        targetTiltX = 0.14;
+        enemyRightArm.rotation.set(-0.4, 0, 0.35 * enemy.dodgeSign);
+        enemyLeftArm.rotation.set(-0.5, 0, -0.3 * enemy.dodgeSign);
+
+        if (enemy.stateTimer <= 0) {
+          // Immediately follow up a clean dodge with a Thrust or Slash Across if in range!
+          if (dist <= 5.9 && Math.random() < 0.65) {
+            startEnemyAttack(dist, dist > 4.6 ? 'THRUST' : 'SLASH_ACROSS');
+          } else {
+            enemy.state = 'STALK';
+          }
+        }
+
+      } else if (enemy.state === 'PARRY_GUARD') {
+        enemy.stateTimer -= edt;
+        // Raised diagonal steel guard across chest (subtle silver-blue shimmer)
+        enemyBladeMat.emissive.setHex(0x93c5fd);
+        enemyBladeMat.emissiveIntensity = 1.15;
+        enemyRightArm.rotation.set(-0.92, 0.68, 0.96);
+        enemyLeftArm.rotation.set(-0.78, -0.3, -0.2);
+        // Slow cautious circle-strafe while guarding
+        enemy.pos.addScaledVector(rightOfEnemy, enemy.strafeDir * cfg.speed * 0.38 * edt);
+        if (dist < IDEAL_MIN_DIST) {
+          enemy.pos.addScaledVector(dirToPlayer, -cfg.speed * 0.45 * edt);
+        }
+        if (enemy.stateTimer <= 0) {
+          enemy.state = 'STALK';
+          enemy.parryCooldown = 3.5;
+        }
+
+      } else if (enemy.state === 'PARRY_COUNTER') {
+        enemy.stateTimer -= edt;
+        // Dramatic gold flash deflect pose before swift riposte
+        enemyBladeMat.emissive.setHex(0xfbbf24);
+        enemyBladeMat.emissiveIntensity = 2.4;
+        enemyRightArm.rotation.set(-1.05, 0.75, 1.15);
+        targetTiltX = -0.14;
+        if (enemy.stateTimer <= 0) {
+          // Launch fast counter Thrust or Slash Across!
+          const riposteType = dist > 4.5 ? 'THRUST' : 'SLASH_ACROSS';
+          startEnemyAttack(dist, riposteType);
+          enemy.stateTimer *= 0.72; // Faster riposte telegraph
+          enemy.stateDuration = enemy.stateTimer;
+        }
+
+      } else if (enemy.state === 'WINDUP') {
+        enemy.stateTimer -= edt;
+        const atk = ENEMY_ATTACKS[enemy.attackType];
+        const prog = 1 - Math.max(0, enemy.stateTimer / Math.max(0.01, enemy.stateDuration));
+
+        enemyBladeMat.emissive.setHex(atk.glow);
+        enemyBladeMat.emissiveIntensity = 1.6 + prog * 1.1;
+
+        if (enemy.attackType === 'UPSIDE_DOWN') {
+          // High inverted overhead raise
+          enemyRightArm.rotation.set(-2.85, 0, 0.08);
+          enemyLeftArm.rotation.set(-1.3, 0, -0.25);
+          targetTiltX = -0.22;
+        } else if (enemy.attackType === 'SLASH_ACROSS') {
+          // Wide horizontal chamber to right side
+          enemyRightArm.rotation.set(-0.32, -1.35, -1.28);
+          enemyLeftArm.rotation.set(-0.45, 0.35, 0.2);
+          targetTiltZ = -0.14;
+        } else if (enemy.attackType === 'THRUST') {
+          // Coiled horizontal stab pulled back at waist/chest
+          enemyRightArm.rotation.set(-0.08, 0.05, 0.0);
+          enemyLeftArm.rotation.set(-0.35, 0, -0.35);
+          targetArmPosZ = -0.28;
+          targetTiltX = -0.16;
+        }
+
+        // Step slightly forward if player backs out during telegraph
+        if (dist > atk.reach - 0.9) {
+          enemy.pos.addScaledVector(dirToPlayer, cfg.speed * 0.62 * edt);
+        }
+
+        if (enemy.stateTimer <= 0) {
+          enemy.state = 'STRIKE';
+          enemy.stateDuration = atk.strikeDur;
+          enemy.stateTimer = atk.strikeDur;
+          enemy.hasHitThisSwing = false;
+          audio.playSlash(enemy.attackType === 'UPSIDE_DOWN' ? 0.62 : enemy.attackType === 'THRUST' ? 1.25 : 0.85);
+        }
+
+      } else if (enemy.state === 'STRIKE') {
+        enemy.stateTimer -= edt;
+        const atk = ENEMY_ATTACKS[enemy.attackType];
+        const prog = 1 - Math.max(0, enemy.stateTimer / Math.max(0.01, enemy.stateDuration));
+
+        if (enemy.attackType === 'UPSIDE_DOWN') {
+          // Vertical overhead slam straight down
+          enemyRightArm.rotation.set(-2.85 + prog * 4.25, 0, 0.04);
+          targetTiltX = 0.26;
+        } else if (enemy.attackType === 'SLASH_ACROSS') {
+          // Sweeping horizontal cleave across body
+          enemyRightArm.rotation.set(-0.18, -1.35 + prog * 2.75, -1.15 + prog * 2.15);
+          targetTiltZ = 0.16;
+        } else if (enemy.attackType === 'THRUST') {
+          // Fast forward piercing lunge
+          enemyRightArm.rotation.set(0.06, 0, 0);
+          targetArmPosZ = -0.28 + prog * 0.92;
+          targetTiltX = 0.24;
+          if (prog < 0.6 && dist > MIN_ENEMY_DIST + 0.3) {
+            enemy.pos.addScaledVector(dirToPlayer, cfg.speed * 1.45 * edt);
+          }
+        }
+
+        // Resolve hit on player at the impact apex
+        if (!enemy.hasHitThisSwing && prog >= 0.32) {
+          enemy.hasHitThisSwing = true;
+          const impactPos = enemy.pos.clone().addScaledVector(dirToPlayer, 1.8).add(new THREE.Vector3(0, 1.1, 0));
+          if (enemy.attackType === 'UPSIDE_DOWN') {
+            spawnShockwave(enemy.pos.clone().addScaledVector(dirToPlayer, 1.7), 0xff3b30, 4.2);
+            spawnSparks(impactPos, 0xff5252, 14, 5.2);
+          } else if (enemy.attackType === 'THRUST') {
+            spawnTracer(enemy.pos.clone().add(new THREE.Vector3(0, 1.35, 0)), impactPos.clone().addScaledVector(dirToPlayer, 1.9), 0x38bdf8);
+          }
+
+          if (dist <= atk.reach) {
+            handleEnemyStrikeOnPlayer(Math.round(cfg.dmg * atk.dmgMult), atk);
+          }
+        }
+
+        if (enemy.stateTimer <= 0) {
+          // Chain into a 2-hit follow-up strike if queued and player is still close
+          if (enemy.comboFollowup && dist <= 5.8 && !game.over) {
+            enemy.comboFollowup = false;
+            const nextMap = { UPSIDE_DOWN: 'SLASH_ACROSS', SLASH_ACROSS: 'THRUST', THRUST: 'UPSIDE_DOWN' };
+            startEnemyAttack(dist, nextMap[enemy.attackType]);
+          } else {
+            enemy.state = 'RETREAT';
+            enemy.stateTimer = 0.62;
+            enemy.attackCooldown = 0.9 + Math.random() * 0.55;
+          }
+        }
+
+      } else if (enemy.state === 'RETREAT') {
+        enemy.stateTimer -= edt;
+        enemyRightArm.rotation.x *= 0.85;
+        enemyRightArm.rotation.y *= 0.85;
+        enemyRightArm.rotation.z *= 0.85;
+        enemyLeftArm.rotation.x *= 0.85;
+        if (dist < IDEAL_MAX_DIST) {
+          enemy.pos.addScaledVector(dirToPlayer, -cfg.speed * 0.88 * edt);
+        }
+        enemy.pos.addScaledVector(rightOfEnemy, enemy.strafeDir * cfg.speed * 0.55 * edt);
+        if (enemy.stateTimer <= 0) {
+          enemy.state = 'STALK';
+        }
+
+      } else {
+        // STALKING STATE: Actively close in when ready to strike, raise Parry Guard, or circle-strafe
+        enemyRightArm.rotation.x = THREE.MathUtils.lerp(enemyRightArm.rotation.x, Math.sin(performance.now() * 0.004) * 0.08, Math.min(1, edt * 10));
+        enemyRightArm.rotation.y = THREE.MathUtils.lerp(enemyRightArm.rotation.y, 0, Math.min(1, edt * 10));
+        enemyRightArm.rotation.z = THREE.MathUtils.lerp(enemyRightArm.rotation.z, 0, Math.min(1, edt * 10));
+        enemyLeftArm.rotation.x = THREE.MathUtils.lerp(enemyLeftArm.rotation.x, 0, Math.min(1, edt * 10));
+
+        // Occasionally adopt an active Parry Guard stance when mid-range & cooldown ready
+        const parryStanceChance = (ai.tier === 'OUTSIDER' ? 0.42 : ai.tier === 'WHALER' ? 0.28 : 0.16) * edt;
+        if (enemy.parryCooldown <= 0 && dist <= 6.2 && enemy.attackCooldown > 0.35 && Math.random() < parryStanceChance) {
+          enemy.state = 'PARRY_GUARD';
+          enemy.stateTimer = 0.95;
+          enemy.stateDuration = 0.95;
+          showCallout('ENEMY PARRY STANCE!', 'Do NOT slash — shoot Pistol [F] or use Void powers!', 'text-sky-200');
+        } else if (enemy.attackCooldown <= 0) {
+          if (dist <= 5.6) {
+            startEnemyAttack(dist);
+          } else {
+            enemy.pos.addScaledVector(dirToPlayer, cfg.speed * 1.15 * edt);
+            enemy.pos.addScaledVector(rightOfEnemy, enemy.strafeDir * cfg.speed * 0.35 * edt);
+          }
+        } else {
+          if (dist > IDEAL_MAX_DIST) {
+            enemy.pos.addScaledVector(dirToPlayer, cfg.speed * edt);
+          } else if (dist < IDEAL_MIN_DIST) {
+            enemy.pos.addScaledVector(dirToPlayer, -cfg.speed * 0.85 * edt);
+          }
+          enemy.pos.addScaledVector(rightOfEnemy, enemy.strafeDir * cfg.speed * 0.7 * edt);
+        }
+      }
+
+      // Smoothly apply torso tilt and arm thrust extension
+      enemyGroup.rotation.x = THREE.MathUtils.lerp(enemyGroup.rotation.x, targetTiltX, Math.min(1, edt * 14));
+      enemyGroup.rotation.z = THREE.MathUtils.lerp(enemyGroup.rotation.z, targetTiltZ, Math.min(1, edt * 14));
+      enemyRightArm.position.z = THREE.MathUtils.lerp(enemyRightArm.position.z, targetArmPosZ, Math.min(1, edt * 16));
+
+      // STRICT HARD SPACING CLAMP: Guarantee enemy never gets closer than 3.1m to the camera
+      const afterVec = enemy.pos.clone().sub(player.pos).setY(0);
+      const afterDist = afterVec.length();
+      if (afterDist < MIN_ENEMY_DIST) {
+        if (afterDist < 0.001) afterVec.set(0, 0, -1);
+        else afterVec.normalize();
+        enemy.pos.x = player.pos.x + afterVec.x * MIN_ENEMY_DIST;
+        enemy.pos.z = player.pos.z + afterVec.z * MIN_ENEMY_DIST;
+      }
+
+      clampToArena(enemy.pos);
+      enemyGroup.position.copy(enemy.pos);
+    }
+
+    function handleEnemyStrikeOnPlayer(dmg, atk = ENEMY_ATTACKS.SLASH_ACROSS) {
+      const now = performance.now();
+      const parryElapsed = now - player.blockStartTime;
+
+      if (player.blocking && parryElapsed <= 380) {
+        // PERFECT PARRY!
+        game.stats.parries++;
+        audio.playParry(true);
+        addUlt(24);
+        enemy.posture = Math.min(100, enemy.posture + atk.parryPosture);
+        enemy.comboFollowup = false;
+        enemy.state = 'STAGGER';
+        enemy.stateTimer = 2.0;
+        game.hitstop = 0.075;
+        game.shake = 0.15;
+        triggerScreenFlash('rgba(251, 191, 36, 0.3)', 180);
+        spawnSparks(player.pos.clone().add(new THREE.Vector3(0, 1.4, 0)), 0xfbbf24, 24, 7);
+        showCallout(`PARRIED ${atk.label}!`, 'Enemy staggered • Strike with LMB for Riposte!', 'text-amber-300');
+      } else if (player.blocking) {
+        // Standard Block (Reduces damage by 75%)
+        const chip = Math.max(3, Math.round(dmg * 0.25));
+        player.hp = Math.max(0, player.hp - chip);
+        audio.playParry(false);
+        game.shake = 0.08;
+        showCallout(`BLOCKED ${atk.label} (-${chip} HP)`, 'Tap CTRL right as blade glows to Parry', 'text-sky-200');
+      } else {
+        // Direct Hit
+        player.hp = Math.max(0, player.hp - dmg);
+        audio.playHit(true);
+        game.shake = 0.22;
+        triggerScreenFlash('rgba(225, 29, 72, 0.35)', 200);
+        showCallout(`HIT BY ${atk.label}! -${dmg} HP`, 'Hold CTRL to Block or time a Parry', 'text-rose-400');
+      }
+
+      if (player.hp <= 0) {
+        endDuel(false);
+      }
+      updateHUD();
+    }
+
+    /* =========================================================================
+       10. HUD & LOADOUT CONTROLS
+       ========================================================================= */
+    function selectEnemyTier(tier) {
+      ai.tier = tier;
+      ['GUARD', 'WHALER', 'OUTSIDER'].forEach(t => {
+        const el = document.getElementById(`tier-${t}`);
+        if (el) el.classList.toggle('sel-active-gold', t === tier);
+      });
+      buildEnemyModel(tier);
+      const cfg = TIER_CONFIG[tier];
+      enemy.maxHp = cfg.hp;
+      enemy.hp = Math.min(enemy.hp, cfg.hp);
+      if (!game.running) enemy.hp = cfg.hp;
+      updateHUD();
+    }
+
+    function selectEPower(key) {
+      player.ePower = key;
+      ['BLINK', 'PULL', 'TIME'].forEach(k => {
+        const el = document.getElementById(`epow-${k}`);
+        if (el) el.classList.toggle('sel-active', k === key);
+      });
+      if (game.running) {
+        showCallout(`POWER EQUIPPED: ${E_POWERS[key].name}`, 'Press [E] to cast', 'text-sky-300');
+      }
+      updateHUD();
+    }
+
+    function selectQPower(key) {
+      player.qPower = key;
+      ['TEMPEST', 'SWARM', 'SHADOW'].forEach(k => {
+        const el = document.getElementById(`qpow-${k}`);
+        if (el) el.classList.toggle('sel-active', k === key);
+      });
+      updateHUD();
+    }
+
+    function togglePersistMemory() {
+      game.persistMemory = !game.persistMemory;
+      document.getElementById('btn-persist').textContent = `PERSIST AI: ${game.persistMemory ? 'ON' : 'OFF'}`;
+    }
+
+    function toggleLockOn() {
+      game.lockedOn = !game.lockedOn;
+      document.getElementById('lockon-reticle').style.display = game.lockedOn ? 'block' : 'none';
+      audio.playClick();
+      updateHUD();
+    }
+
+    function updateHUD() {
+      const cfg = TIER_CONFIG[ai.tier];
+      document.getElementById('hud-enemy-name').textContent = cfg.name;
+      document.getElementById('hud-enemy-hp-text').textContent = `${Math.ceil(enemy.hp)} / ${enemy.maxHp}`;
+      document.getElementById('hud-enemy-hp-bar').style.width = `${(enemy.hp / enemy.maxHp) * 100}%`;
+      document.getElementById('hud-enemy-posture-bar').style.width = `${enemy.posture}%`;
+
+      document.getElementById('hud-player-hp-text').textContent = `${Math.ceil(player.hp)} / ${player.maxHp}`;
+      document.getElementById('hud-player-hp-bar').style.width = `${(player.hp / player.maxHp) * 100}%`;
+      document.getElementById('hud-mana-text').textContent = `${Math.floor(player.mana)} / ${player.maxMana}`;
+      document.getElementById('hud-mana-bar').style.width = `${(player.mana / player.maxMana) * 100}%`;
+      document.getElementById('hud-ult-text').textContent = `${Math.floor(player.ult)}%`;
+      document.getElementById('hud-ult-bar').style.width = `${player.ult}%`;
+
+      // AI Telemetry
+      document.getElementById('hud-ai-sync-text').textContent = `${ai.sync}%`;
+      document.getElementById('hud-ai-sync-bar').style.width = `${ai.sync}%`;
+      document.getElementById('hud-ai-pred').textContent = ai.currentPred.action.replace('_', ' ');
+      document.getElementById('hud-ai-read').textContent = ai.currentPred.reason;
+
+      // Powers & Ammo
+      document.getElementById('hud-e-name').textContent = E_POWERS[player.ePower].name;
+      const eCdEl = document.getElementById('hud-e-cd');
+      if (player.eCooldown > 0) {
+        eCdEl.textContent = `${player.eCooldown.toFixed(1)}s`;
+        eCdEl.className = 'text-[10px] font-mono-tech text-amber-300 mt-0.5';
+      } else {
+        eCdEl.textContent = 'READY • 1/2/3';
+        eCdEl.className = 'text-[10px] font-mono-tech text-emerald-400 mt-0.5';
+      }
+
+      document.getElementById('hud-q-name').textContent = Q_POWERS[player.qPower].name;
+      const qCdEl = document.getElementById('hud-q-cd');
+      if (player.ult >= 100) {
+        qCdEl.textContent = 'READY! [Q]';
+        qCdEl.className = 'text-[10px] font-mono-tech text-fuchsia-300 font-bold mt-0.5';
+      } else {
+        qCdEl.textContent = `CHARGE ${Math.floor(player.ult)}%`;
+        qCdEl.className = 'text-[10px] font-mono-tech text-slate-400 mt-0.5';
+      }
+
+      document.getElementById('hud-ammo-text').textContent = player.reloading ? 'RELOAD...' : `${player.ammo} / ${player.maxAmmo}`;
+      const pips = document.getElementById('hud-ammo-pips');
+      let pipHtml = '';
+      for (let i = 0; i < player.maxAmmo; i++) {
+        pipHtml += `<span class="w-2 h-2 rounded-full ${i < player.ammo ? 'bg-amber-400 shadow-[0_0_6px_#fbbf24]' : 'bg-slate-700'}"></span>`;
+      }
+      pips.innerHTML = pipHtml;
+
+      document.getElementById('hud-lock-status').textContent = game.lockedOn ? 'LOCKED ON' : 'OFF';
+      document.getElementById('hud-lock-status').className = game.lockedOn ? 'text-sky-300 font-bold' : 'text-slate-400 font-bold';
+
+      const mouseLockEl = document.getElementById('hud-mouse-lock');
+      if (mouseLockEl) {
+        const isLocked = (document.pointerLockElement === canvas);
+        if (isLocked) {
+          mouseLockEl.textContent = 'LOCKED';
+          mouseLockEl.className = 'text-emerald-400 font-bold';
+        } else if (game.pointerLockBlocked) {
+          mouseLockEl.textContent = 'IFRAME SAFE [B]';
+          mouseLockEl.className = 'text-sky-300 font-bold';
+        } else {
+          mouseLockEl.textContent = 'CLICK ARENA';
+          mouseLockEl.className = 'text-amber-300 font-bold';
+        }
+      }
+    }
+
+    /* =========================================================================
+       11. SAFE POINTER LOCK, INPUT LISTENERS & MENU FLOW
+       ========================================================================= */
+    const keys = {};
+
+    function focusArena() {
+      try {
+        window.focus();
+        canvas.focus({ preventScroll: true });
+      } catch (err) {
+        try { canvas.focus(); } catch (e2) {}
+      }
+      const fb = document.getElementById('focus-banner');
+      if (fb) fb.classList.add('hidden');
+    }
+
+    function onPointerLockDenied() {
+      game.pointerLockBlocked = true;
+      if (game.running && !game.over && !game.lockedOn) {
+        game.lockedOn = true;
+        document.getElementById('lockon-reticle').style.display = 'block';
+        showCallout('IFRAME SAFE-MODE', 'Auto Lock-On active • Press [B] for Fullscreen Mouse Lock', 'text-sky-300');
+      }
+      updateHUD();
+    }
+
+    function tryRequestPointerLock() {
+      if (!canvas.requestPointerLock) {
+        onPointerLockDenied();
+        return;
+      }
+      try {
+        const res = canvas.requestPointerLock();
+        if (res && typeof res.catch === 'function') {
+          res.catch(() => onPointerLockDenied());
+        }
+      } catch (err) {
+        onPointerLockDenied();
+      }
+    }
+
+    function tryExitPointerLock() {
+      try {
+        if (document.pointerLockElement && document.exitPointerLock) {
+          document.exitPointerLock();
+        }
+      } catch (err) {}
+    }
+
+    function toggleFullscreen() {
+      try {
+        if (!document.fullscreenElement) {
+          const req = document.documentElement.requestFullscreen && document.documentElement.requestFullscreen();
+          if (req && typeof req.then === 'function') {
+            req.then(() => {
+              game.pointerLockBlocked = false;
+              focusArena();
+              if (game.running && !game.over) tryRequestPointerLock();
+            }).catch(() => {});
+          }
+        } else if (document.exitFullscreen) {
+          document.exitFullscreen().catch(() => {});
+        }
+      } catch (err) {}
+    }
+
+    document.addEventListener('pointerlockerror', () => {
+      onPointerLockDenied();
+    });
+
+    document.addEventListener('pointerlockchange', () => {
+      const locked = (document.pointerLockElement === canvas);
+      canvas.classList.toggle('cursor-hidden', locked);
+      if (locked) {
+        game.pointerLockBlocked = false;
+        game.wasPointerLocked = true;
+        game.pointerLockTime = performance.now();
+        focusArena();
+      } else if (game.wasPointerLocked && (performance.now() - game.pointerLockTime) > 250 && game.running && !game.over) {
+        pauseGame();
+      }
+      updateHUD();
+    });
+
+    document.addEventListener('fullscreenchange', () => {
+      if (game.running && !game.over) {
+        focusArena();
+        setTimeout(() => tryRequestPointerLock(), 80);
+      }
+    });
+
+    window.addEventListener('blur', () => {
+      Object.keys(keys).forEach(k => { keys[k] = false; });
+      player.blocking = false;
+      game.mouseEdgeTurn = 0;
+      if (game.running && !game.over) {
+        const fb = document.getElementById('focus-banner');
+        if (fb) fb.classList.remove('hidden');
+      }
+    });
+
+    window.addEventListener('focus', () => {
+      const fb = document.getElementById('focus-banner');
+      if (fb) fb.classList.add('hidden');
+    });
+
+    window.addEventListener('keydown', (e) => {
+      const k = (e.key || '').toLowerCase();
+
+      if (e.code === 'Escape' || e.code === 'KeyP' || k === 'p') {
+        if (game.running && !game.over) pauseGame();
+        else if (!game.running && !game.over) startOrResumeGame();
+        return;
+      }
+      if (e.code === 'KeyB' || k === 'b') {
+        toggleFullscreen();
+        return;
+      }
+      if (!game.running || game.over) return;
+
+      if (['Space', 'ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight'].includes(e.code)) {
+        e.preventDefault();
+      }
+
+      keys[e.code] = true;
+      if (k) keys[k] = true;
+
+      if ((e.code === 'ControlLeft' || e.code === 'ControlRight' || k === 'control') && !player.blocking) {
+        player.blocking = true;
+        player.blockStartTime = performance.now();
+      }
+
+      if (e.code === 'Space' || k === ' ') {
+        if (e.repeat) return;
+        if (player.grounded) {
+          player.vel.y = 7.4;
+          player.grounded = false;
+          player.jumpsRemaining = 1;
+        } else if (player.jumpsRemaining > 0) {
+          // Agility Double Jump with Forward Momentum Boost
+          player.jumpsRemaining = 0;
+          player.vel.y = 7.8;
+
+          const fwd = new THREE.Vector3(-Math.sin(player.yaw), 0, -Math.cos(player.yaw));
+          const right = new THREE.Vector3(Math.cos(player.yaw), 0, -Math.sin(player.yaw));
+          const boostDir = new THREE.Vector3();
+          if (keys['KeyW'] || keys['w']) boostDir.add(fwd);
+          if (keys['KeyS'] || keys['s']) boostDir.sub(fwd);
+          if (keys['KeyD'] || keys['d']) boostDir.add(right);
+          if (keys['KeyA'] || keys['a']) boostDir.sub(right);
+          if (boostDir.lengthSq() < 0.01) boostDir.copy(fwd);
+          boostDir.normalize();
+
+          player.airBoost.copy(boostDir).multiplyScalar(11.5);
+          game.fovKick = Math.max(game.fovKick, 7.5);
+          audio.playSlash(1.4);
+          spawnSparks(player.pos.clone().add(new THREE.Vector3(0, 0.25, 0)), 0x93c5fd, 14, 4.5);
+          showCallout('DOUBLE JUMP!', 'Forward Air Surge', 'text-sky-300');
+        }
+      } else if (e.code === 'KeyE' || k === 'e') {
+        useSpecialPowerE();
+      } else if (e.code === 'KeyQ' || k === 'q') {
+        useUltimatePowerQ();
+      } else if (e.code === 'Digit1' || k === '1') {
+        selectEPower('BLINK');
+      } else if (e.code === 'Digit2' || k === '2') {
+        selectEPower('PULL');
+      } else if (e.code === 'Digit3' || k === '3') {
+        selectEPower('TIME');
+      } else if (e.code === 'KeyR' || k === 'r') {
+        startReload();
+      } else if (e.code === 'KeyF' || k === 'f') {
+        firePistol();
+      } else if (e.code === 'KeyG' || k === 'g' || e.code === 'Tab') {
+        if (e.code === 'Tab') e.preventDefault();
+        toggleLockOn();
+      } else if (e.code === 'KeyV' || k === 'v') {
+        game.thirdPerson = !game.thirdPerson;
+        viewmodelGroup.visible = !game.thirdPerson;
+        playerMesh.visible = game.thirdPerson;
+        document.getElementById('hud-view-mode').textContent = game.thirdPerson ? 'THIRD-PERSON' : 'FIRST-PERSON';
+      }
+    });
+
+    window.addEventListener('keyup', (e) => {
+      const k = (e.key || '').toLowerCase();
+      keys[e.code] = false;
+      if (k) keys[k] = false;
+      if (e.code === 'ControlLeft' || e.code === 'ControlRight' || k === 'control') {
+        player.blocking = false;
+      }
+    });
+
+    window.addEventListener('mousedown', (e) => {
+      if (!game.running || game.over) return;
+      if (e.target && e.target.closest && (e.target.closest('#menu-overlay') || e.target.closest('button'))) return;
+
+      focusArena();
+      if (document.pointerLockElement !== canvas) {
+        tryRequestPointerLock();
+      }
+
+      if (e.button === 0) {
+        performPlayerAttack();
+      } else if (e.button === 1) {
+        e.preventDefault();
+        toggleLockOn();
+      } else if (e.button === 2) {
+        firePistol();
+      }
+    });
+
+    window.addEventListener('contextmenu', e => e.preventDefault());
+
+    canvas.addEventListener('mouseleave', () => {
+      game.lastMouseX = null;
+      game.lastMouseY = null;
+      game.mouseEdgeTurn = 0;
+    });
+
+    window.addEventListener('mousemove', (e) => {
+      if (!game.running || game.over || game.lockedOn) return;
+      if (document.pointerLockElement === canvas) {
+        player.yaw -= e.movementX * 0.0024;
+        player.pitch = THREE.MathUtils.clamp(player.pitch - e.movementY * 0.0022, -1.15, 1.15);
+        game.mouseEdgeTurn = 0;
+      } else {
+        // Compact free-look fallback when pointer lock is unavailable
+        if (game.lastMouseX !== null) {
+          const dx = e.clientX - game.lastMouseX;
+          const dy = e.clientY - game.lastMouseY;
+          player.yaw -= dx * 0.0082;
+          player.pitch = THREE.MathUtils.clamp(player.pitch - dy * 0.0044, -1.05, 1.05);
+        }
+        game.lastMouseX = e.clientX;
+        game.lastMouseY = e.clientY;
+
+        const normX = (e.clientX / Math.max(1, window.innerWidth)) * 2 - 1;
+        game.mouseEdgeTurn = Math.abs(normX) > 0.58 ? -Math.sign(normX) * ((Math.abs(normX) - 0.58) / 0.42) * 2.8 : 0;
+      }
+    });
+
+    function startOrResumeGame() {
+      audio.init();
+      if (game.over) {
+        restartDuel(game.persistMemory);
+        return;
+      }
+      game.running = true;
+      game.wasPointerLocked = false;
+      game.lastMouseX = null;
+      game.lastMouseY = null;
+      camera.up.set(0, 1, 0);
+      camera.rotation.set(player.pitch, player.yaw, 0, 'YXZ');
+      document.getElementById('menu-overlay').classList.add('hidden');
+      focusArena();
+      tryRequestPointerLock();
+      updateHUD();
+    }
+
+    function pauseGame() {
+      game.running = false;
+      Object.keys(keys).forEach(k => { keys[k] = false; });
+      player.blocking = false;
+      tryExitPointerLock();
+      document.getElementById('menu-title').textContent = 'DUEL PAUSED';
+      document.getElementById('btn-start').textContent = 'RESUME DUEL';
+      document.getElementById('menu-overlay').classList.remove('hidden');
+    }
+
+    function endDuel(playerWon) {
+      game.running = false;
+      game.over = true;
+      Object.keys(keys).forEach(k => { keys[k] = false; });
+      tryExitPointerLock();
+
+      document.getElementById('menu-title').textContent = playerWon ? 'COURTYARD CLAIMED' : 'OUTSMARTED BY THE VOID';
+      document.getElementById('menu-title').className = `font-serif-title font-extrabold text-2xl sm:text-4xl tracking-wider mb-1 ${playerWon ? 'text-emerald-300' : 'text-rose-400'}`;
+      document.getElementById('btn-start').textContent = game.persistMemory ? 'REMATCH (KEEP AI MEMORY)' : 'REMATCH (FRESH AI)';
+      document.getElementById('menu-stats').classList.remove('hidden');
+      document.getElementById('stat-result').textContent = playerWon ? 'VICTORY' : 'DEFEAT';
+      document.getElementById('stat-parries').textContent = `${game.stats.parries}`;
+      document.getElementById('stat-unpred').textContent = `${game.stats.unpredicted}`;
+      document.getElementById('stat-sync').textContent = `${ai.peakSync}%`;
+      document.getElementById('menu-overlay').classList.remove('hidden');
+    }
+
+    function restartDuel(keepMemory) {
+      audio.init();
+      if (!keepMemory) ai.reset();
+      const cfg = TIER_CONFIG[ai.tier];
+
+      player.pos.set(0, 0, 8.5);
+      player.vel.set(0, 0, 0);
+      player.airBoost.set(0, 0, 0);
+      player.yaw = 0;
+      player.pitch = 0;
+      player.grounded = true;
+      player.jumpsRemaining = 2;
+      player.hp = player.maxHp;
+      player.mana = player.maxMana;
+      player.ult = 0;
+      player.ammo = player.maxAmmo;
+      player.reloading = false;
+      player.blocking = false;
+      player.eCooldown = 0;
+
+      enemy.pos.set(0, 0, -5.5);
+      enemy.maxHp = cfg.hp;
+      enemy.hp = cfg.hp;
+      enemy.posture = 0;
+      enemy.state = 'STALK';
+      enemy.attackType = 'SLASH_ACROSS';
+      enemy.attackCooldown = 1.3;
+      enemy.dodgeCooldown = 0;
+      enemy.parryCooldown = 0;
+      enemy.comboFollowup = false;
+      enemyGroup.rotation.set(0, 0, 0);
+      if (enemyRightArm) enemyRightArm.position.set(0.46, 1.48, 0.1);
+      game.stats = { parries: 0, unpredicted: 0 };
+
+      document.getElementById('menu-stats').classList.add('hidden');
+      document.getElementById('menu-title').textContent = 'VOID BLADE: DUNWALL ECHOES';
+      document.getElementById('menu-title').className = 'font-serif-title font-extrabold text-2xl sm:text-4xl tracking-wider text-amber-100 mb-1';
+      document.getElementById('btn-start').textContent = 'RESUME DUEL';
+      document.getElementById('menu-overlay').classList.add('hidden');
+
+      focusArena();
+      tryRequestPointerLock();
+      updateHUD();
+    }
+
+    window.addEventListener('resize', () => {
+      camera.aspect = window.innerWidth / window.innerHeight;
+      camera.updateProjectionMatrix();
+      renderer.setSize(window.innerWidth, window.innerHeight);
+    });
+
+    /* =========================================================================
+       12. MAIN ANIMATION & PHYSICS LOOP
+       ========================================================================= */
+    let lastTime = performance.now();
+
+    function animate(now) {
+      requestAnimationFrame(animate);
+      const rawDt = Math.min(0.05, (now - lastTime) / 1000);
+      lastTime = now;
+
+      // Flickering streetlamps
+      streetLamps.forEach(s => {
+        s.light.intensity = s.baseIntensity + Math.sin(now * 0.008 + s.phase) * 0.16;
+      });
+
+      // Rain animation (slows down during Bend Time)
+      const rainSpeed = (game.bendTimeTimer > 0 ? 3.5 : 18.0) * rawDt;
+      const rArr = rainGeo.attributes.position.array;
+      for (let i = 0; i < rainCount; i++) {
+        rArr[i * 3 + 1] -= rainSpeed;
+        if (rArr[i * 3 + 1] < 0) rArr[i * 3 + 1] = 17 + Math.random() * 2;
+      }
+      rainGeo.attributes.position.needsUpdate = true;
+
+      // Hitstop freeze frame for juicy impact feel
+      if (game.hitstop > 0) {
+        game.hitstop -= rawDt;
+        renderer.render(scene, camera);
+        return;
+      }
+
+      const dt = rawDt;
+
+      // Update VFX (Sparks, Tracers, Shockwave Rings)
+      for (let i = sparks.length - 1; i >= 0; i--) {
+        const sp = sparks[i];
+        sp.life -= dt;
+        sp.vel.y -= 14 * dt;
+        sp.mesh.position.addScaledVector(sp.vel, dt);
+        if (sp.life <= 0) {
+          scene.remove(sp.mesh);
+          sparks.splice(i, 1);
+        }
+      }
+      for (let i = tracers.length - 1; i >= 0; i--) {
+        const tr = tracers[i];
+        tr.life -= dt;
+        tr.mat.opacity = Math.max(0, tr.life / 0.16);
+        if (tr.life <= 0) {
+          scene.remove(tr.line);
+          tracers.splice(i, 1);
+        }
+      }
+      for (let i = rings.length - 1; i >= 0; i--) {
+        const rg = rings[i];
+        rg.life -= dt;
+        rg.scale += (rg.maxScale - rg.scale) * Math.min(1, dt * 11);
+        rg.mesh.scale.set(rg.scale, rg.scale, 1);
+        rg.mat.opacity = Math.max(0, rg.life / 0.42);
+        if (rg.life <= 0) {
+          scene.remove(rg.mesh);
+          rings.splice(i, 1);
+        }
+      }
+
+      if (!game.running) {
+        // Gentle orbital menu camera preview
+        const ang = now * 0.00018;
+        camera.position.set(Math.sin(ang) * 11, 3.2, Math.cos(ang) * 11);
+        camera.lookAt(0, 1.5, -2);
+        renderer.render(scene, camera);
+        return;
+      }
+
+      // Timers & Regeneration
+      player.mana = Math.min(player.maxMana, player.mana + 9.5 * dt);
+      player.attackCooldown = Math.max(0, player.attackCooldown - dt);
+      player.fireCooldown = Math.max(0, player.fireCooldown - dt);
+      player.eCooldown = Math.max(0, player.eCooldown - dt);
+      if (muzzleFlashLight.intensity > 0) muzzleFlashLight.intensity = Math.max(0, muzzleFlashLight.intensity - 45 * dt);
+
+      if (player.reloading) {
+        player.reloadTimer -= dt;
+        if (player.reloadTimer <= 0) {
+          player.reloading = false;
+          player.ammo = player.maxAmmo;
+          audio.playClick();
+        }
+      }
+
+      if (game.bendTimeTimer > 0) {
+        game.bendTimeTimer = Math.max(0, game.bendTimeTimer - dt);
+      }
+
+      if (game.swarmTimer > 0) {
+        game.swarmTimer -= dt;
+        game.swarmTick -= dt;
+        if (game.swarmTick <= 0 && !game.over) {
+          game.swarmTick = 0.55;
+          const start = player.pos.clone().add(new THREE.Vector3((Math.random() - 0.5) * 2, 1.6, (Math.random() - 0.5) * 2));
+          const end = enemy.pos.clone().add(new THREE.Vector3(0, 1.35, 0));
+          spawnTracer(start, end, 0xd946ef);
+          spawnSparks(end, 0xd946ef, 10, 4.5);
+          enemy.hp = Math.max(0, enemy.hp - 9);
+          audio.playHit(false);
+          if (enemy.hp <= 0) endDuel(true);
+        }
+      }
+
+      // Keyboard Arrow-key fallback look + gentle edge turn when not pointer locked
+      if (!game.lockedOn) {
+        if (keys['ArrowLeft']) player.yaw += 2.3 * dt;
+        if (keys['ArrowRight']) player.yaw -= 2.3 * dt;
+        if (keys['ArrowUp']) player.pitch = THREE.MathUtils.clamp(player.pitch + 1.4 * dt, -1.1, 1.1);
+        if (keys['ArrowDown']) player.pitch = THREE.MathUtils.clamp(player.pitch - 1.4 * dt, -1.1, 1.1);
+        if (document.pointerLockElement !== canvas && game.mouseEdgeTurn !== 0) {
+          player.yaw += game.mouseEdgeTurn * dt;
+        }
+      }
+
+      // Lock-On Smooth Camera Tracking
+      if (game.lockedOn) {
+        const toE = enemy.pos.clone().sub(player.pos);
+        const targetYaw = Math.atan2(-toE.x, -toE.z);
+        let diff = targetYaw - player.yaw;
+        while (diff > Math.PI) diff -= Math.PI * 2;
+        while (diff < -Math.PI) diff += Math.PI * 2;
+        player.yaw += diff * Math.min(1, dt * 11);
+        const horiz = Math.hypot(toE.x, toE.z);
+        const targetPitch = Math.atan2(1.3 - (player.pos.y + 1.65), Math.max(0.5, horiz));
+        player.pitch += (targetPitch - player.pitch) * Math.min(1, dt * 9);
+      }
+
+      // Player WASD Movement & Strafe Bias Tracking
+      let moveF = 0, moveR = 0;
+      if (keys['KeyW'] || keys['w']) moveF += 1;
+      if (keys['KeyS'] || keys['s']) moveF -= 1;
+      if (keys['KeyD'] || keys['d']) moveR += 1;
+      if (keys['KeyA'] || keys['a']) moveR -= 1;
+
+      if (moveR !== 0) ai.recordStrafe(moveR);
+
+      const moveSpeed = player.blocking ? 4.2 : 7.6;
+      const fwd = new THREE.Vector3(-Math.sin(player.yaw), 0, -Math.cos(player.yaw));
+      const right = new THREE.Vector3(Math.cos(player.yaw), 0, -Math.sin(player.yaw));
+      const moveVec = new THREE.Vector3();
+      moveVec.addScaledVector(fwd, moveF);
+      moveVec.addScaledVector(right, moveR);
+      if (moveVec.lengthSq() > 0) {
+        moveVec.normalize().multiplyScalar(moveSpeed * dt);
+        player.pos.add(moveVec);
+        if (player.grounded) {
+          player.bobPhase += dt * 10.5;
+          player.stepTimer -= dt;
+          if (player.stepTimer <= 0) {
+            audio.playStep();
+            player.stepTimer = 0.34;
+          }
+        }
+      }
+
+      // Double Jump Forward Surge Decay & Gravity
+      if (player.airBoost.lengthSq() > 0.01) {
+        player.pos.addScaledVector(player.airBoost, dt);
+        player.airBoost.multiplyScalar(Math.max(0, 1 - 3.4 * dt));
+      }
+
+      player.vel.y -= 20.5 * dt;
+      player.pos.y += player.vel.y * dt;
+      if (player.pos.y <= 0) {
+        player.pos.y = 0;
+        player.vel.y = 0;
+        player.grounded = true;
+        player.jumpsRemaining = 2;
+        player.airBoost.set(0, 0, 0);
+      }
+
+      // Keep Player inside Arena & Outside Enemy's Hard Collision Radius
+      clampToArena(player.pos);
+      const sep = player.pos.clone().sub(enemy.pos).setY(0);
+      const sepDist = sep.length();
+      if (sepDist < MIN_ENEMY_DIST - 0.1) {
+        if (sepDist < 0.001) sep.set(0, 0, 1);
+        else sep.normalize();
+        player.pos.x = enemy.pos.x + sep.x * (MIN_ENEMY_DIST - 0.1);
+        player.pos.z = enemy.pos.z + sep.z * (MIN_ENEMY_DIST - 0.1);
+        clampToArena(player.pos);
+      }
+
+      // Update Enemy AI
+      updateEnemy(dt);
+
+      // Update Camera (First-Person or Third-Person + Screen Shake + FOV Kick)
+      if (game.fovKick > 0.05) {
+        game.fovKick *= Math.max(0, 1 - 8 * dt);
+      } else {
+        game.fovKick = 0;
+      }
+      camera.fov = 72 + game.fovKick;
+      camera.updateProjectionMatrix();
+
+      const shakeX = game.shake > 0 ? (Math.random() - 0.5) * game.shake : 0;
+      const shakeY = game.shake > 0 ? (Math.random() - 0.5) * game.shake : 0;
+      game.shake = Math.max(0, game.shake - 0.9 * dt);
+
+      const bobY = player.grounded ? Math.sin(player.bobPhase) * 0.045 : 0;
+      const eyeY = player.pos.y + 1.68 + bobY;
+
+      if (game.thirdPerson) {
+        playerMesh.position.copy(player.pos);
+        playerMesh.rotation.y = player.yaw;
+        const camBack = new THREE.Vector3(Math.sin(player.yaw) * 4.2, 1.3, Math.cos(player.yaw) * 4.2);
+        camera.up.set(0, 1, 0);
+        camera.position.set(player.pos.x + camBack.x + shakeX, eyeY + 0.9 + shakeY, player.pos.z + camBack.z);
+        camera.lookAt(player.pos.x - Math.sin(player.yaw) * 3, eyeY, player.pos.z - Math.cos(player.yaw) * 3);
+      } else {
+        camera.up.set(0, 1, 0);
+        camera.position.set(player.pos.x + shakeX, eyeY + shakeY, player.pos.z);
+        camera.rotation.set(player.pitch, player.yaw, 0, 'YXZ');
+      }
+
+      // Animate First-Person Folding Blade & Dunwall Pistol
+      if (player.swingAnim > 0) {
+        player.swingAnim = Math.max(0, player.swingAnim - dt * 4.2);
+      }
+      const sw = Math.sin(player.swingAnim * Math.PI);
+      if (player.blocking) {
+        swordPivot.position.lerp(new THREE.Vector3(0.08, -0.18, -0.48), Math.min(1, dt * 16));
+        swordPivot.rotation.set(0.25, 0.35, 1.15);
+      } else if (player.swingAnim > 0) {
+        const dirSign = player.swingType === 1 ? -1 : 1;
+        swordPivot.position.set(0.42 - sw * 0.52 * dirSign, -0.34 + sw * 0.16, -0.62 - sw * 0.25);
+        swordPivot.rotation.set(-sw * 1.15, sw * 0.7 * dirSign, sw * 0.85 * dirSign);
+      } else {
+        swordPivot.position.lerp(new THREE.Vector3(0.42, -0.34 + Math.sin(player.bobPhase) * 0.015, -0.62), Math.min(1, dt * 12));
+        swordPivot.rotation.set(0, 0, 0);
+      }
+
+      if (player.pistolRecoil > 0) {
+        player.pistolRecoil = Math.max(0, player.pistolRecoil - dt * 6.5);
+      }
+      leftHandPivot.position.set(-0.42, -0.34 + player.pistolRecoil * 0.08 - (player.reloading ? 0.14 : 0), -0.58 + player.pistolRecoil * 0.12);
+      leftHandPivot.rotation.x = player.pistolRecoil * 0.55 - (player.reloading ? 0.5 : 0);
+
+      // Project 3D Lock-On Reticle onto Screen
+      if (game.lockedOn) {
+        const proj = enemy.pos.clone().add(new THREE.Vector3(0, 1.45, 0)).project(camera);
+        const rx = (proj.x * 0.5 + 0.5) * window.innerWidth;
+        const ry = (-proj.y * 0.5 + 0.5) * window.innerHeight;
+        const ret = document.getElementById('lockon-reticle');
+        if (proj.z < 1) {
+          ret.style.display = 'block';
+          ret.style.left = `${rx}px`;
+          ret.style.top = `${ry}px`;
+        } else {
+          ret.style.display = 'none';
+        }
+      }
+
+      updateHUD();
+      renderer.render(scene, camera);
+    }
+
+    // Safe Startup Guard
+    let gameLoopStarted = false;
+    function initGameLoop() {
+      if (gameLoopStarted) return;
+      gameLoopStarted = true;
+      enemyGroup.position.copy(enemy.pos);
+      camera.position.set(0, 2.2, 10);
+      camera.lookAt(0, 1.4, -8);
+      updateHUD();
+      lastTime = performance.now();
+      requestAnimationFrame(animate);
+    }
+
+    window.onload = initGameLoop;
+    if (document.readyState === 'complete' || document.readyState === 'interactive') {
+      setTimeout(initGameLoop, 60);
+    }
+  </script>
+</body>
+</html>
